@@ -37,26 +37,49 @@ let superthreads = [
   },
 ];
 
-app.get("/api/subthreads", (req, res) => {
-  const page = parseInt(req.query.page, 10) || 1;
-  const limit = parseInt(req.query.limit, 10) || 5;
-  const superThreadId = req.query.superThread
-    ? parseInt(req.query.superThread, 10)
-    : null;
-  const start = (page - 1) * limit;
+app.get("/api/subthreads", async (req, res) => {
+  try {
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.max(parseInt(req.query.limit, 10) || 5, 1);
+    const superThreadId = req.query.superThread
+      ? parseInt(req.query.superThread, 10)
+      : null;
+    const offset = (page - 1) * limit;
 
-  const filteredSubThreads =
-    superThreadId !== null
-      ? subThreads.filter(
-          (subThread) => subThread.superThreadId === superThreadId,
-        )
-      : [];
-  const paginatedPosts = filteredSubThreads.slice(start, start + limit);
+    if (superThreadId == null || Number.isNaN(superThreadId)) {
+      return res.json({ subthreads: [], totalPages: 0 });
+    }
 
-  res.json({
-    subThreads: paginatedPosts,
-    totalPages: Math.ceil(subThreads.length / limit),
-  });
+    const countResult = await pool.query(
+      `
+    SELECT COUNT(*)::int AS total
+    FROM subthreads
+    WHERE super_thread_id = $1
+  `,
+      [superThreadId],
+    );
+
+    const total = countResult.rows[0].total;
+
+    const postResult = await pool.query(
+      `
+    SELECT id, super_thread_id AS "superThreadId", title, body, author
+    FROM subthreads
+    WHERE super_thread_id = $1
+    ORDER BY id DESC
+    LIMIT $2 OFFSET $3
+  `,
+      [superThreadId, limit, offset],
+    );
+
+    res.json({
+      subThreads: postResult.rows,
+      totalPages: Math.ceil(total / limit),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ eror: "Failed to load subthreads" });
+  }
 });
 
 app.post("/api/subthreads", (req, res) => {
@@ -89,11 +112,10 @@ app.get("/api/superthreads", async (req, res) => {
         GROUP BY st.id
         ORDER BY st.id ASC
       `);
-      res.json({ superthreads: rows });
-
+    res.json({ superthreads: rows });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Failed to load superthreads"});
+    res.status(500).json({ error: "Failed to load superthreads" });
   }
 });
 
