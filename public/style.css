@@ -274,6 +274,7 @@ button:hover {
   color: #faf9f9;
   font-family: inherit;
   font-size: 0.95rem;
+  resize: none;
 }
 
 .create-view select {

@@ -73,8 +73,28 @@ app.post("/api/superthreads", (req, res) => {
   res.status(201).json(newPost);
 });
 
-app.get("/api/superthreads", (req, res) => {
-  res.json({ superthreads });
+// app.get("/api/superthreads", (req, res) => {
+//   res.json({ superthreads });
+// });
+
+app.get("/api/superthreads", async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+        SELECT
+          st.id,
+          st.title,
+          COUNT(sub.id)::int AS "numSubThreads"
+        FROM superthreads st
+        LEFT JOIN subthreads sub ON sub.super_thread_id = st.id
+        GROUP BY st.id
+        ORDER BY st.id ASC
+      `);
+      res.json({ superthreads: rows });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load superthreads"});
+  }
 });
 
 app.listen(PORT, () => {

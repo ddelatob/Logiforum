@@ -65,9 +65,41 @@ function updateActiveSidebarState() {
     });
 }
 
-function toggleHiddenCreateView() {
-  button = document.querySelector(".new-btn");
+function configNewButton() {
+  const button = document.querySelector(".new-btn");
+  const createView = document.querySelector(".create-view");
+  const postWrapper = document.querySelector("#feed-view");
+  button.addEventListener("click", () => {
+    createView.hidden = false;
+    postWrapper.hidden = true;
+  });
 }
 
+function configCancelButton() {
+  const button = document.querySelector("#cancel-create-btn");
+  const createView = document.querySelector(".create-view");
+  const postWrapper = document.querySelector("#feed-view");
+  button.addEventListener("click", () => {
+    createView.hidden = true;
+    postWrapper.hidden = false;
+  });
+}
 
+function configCreatePost() {
+  const titleInput = document.querySelector("#post-title-input");
+  const postTopicInput = document.querySelector("#post-topic-input");
+  const postBodyInput = document.querySelector("#post-body-input");
+  const postButton = document.querySelector("postSubmitBtn");
+
+  postButton.addEventListener("click", () => {
+    const title = titleInput.value;
+    const topic = postTopicInput.value;
+    const body = postBodyInput.value;
+
+    
+  });
+}
+
+configCancelButton();
+configNewButton();
 loadSuperThreads();
