@@ -1,5 +1,6 @@
 let activeSuperThreadId = null;
 let currentPage = 1;
+let availableSuperThreads = [];
 // Frontend JavaScript running in the user's browser
 async function loadPosts(page) {
   // 1. Sends the GET request to server.js and PAUSES until server calls res.json(...)
@@ -21,37 +22,57 @@ async function loadPosts(page) {
     .join("");
 }
 
-document.querySelector(".pagination").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-page]");
-  if (button) {
-    loadPosts(Number(button.dataset.page));
-  }
-});
-
-document
-  .querySelector(".superthread-list")
-  .addEventListener("click", (event) => {
-    const item = event.target.closest(".superthread-item[data-superthread-id]");
-    if (!item) return;
-
-    const clickedId = Number(item.dataset.superthreadId);
-    activeSuperThreadId = activeSuperThreadId === clickedId ? null : clickedId;
-
-    updateActiveSidebarState();
-    loadPosts(currentPage);
+function configPagination() {
+  document.querySelector(".pagination").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-page]");
+    if (button) {
+      loadPosts(Number(button.dataset.page));
+    }
   });
+}
+
+function configSuperThreadList() {
+  document
+    .querySelector(".superthread-list")
+    .addEventListener("click", (event) => {
+      const item = event.target.closest(
+        ".superthread-item[data-superthread-id]",
+      );
+      if (!item) return;
+
+      const clickedId = Number(item.dataset.superthreadId);
+      activeSuperThreadId =
+        activeSuperThreadId === clickedId ? null : clickedId;
+
+      updateActiveSidebarState();
+      loadPosts(currentPage);
+    });
+}
 
 async function loadSuperThreads() {
   const response = await fetch("/api/superthreads");
-
   const data = await response.json();
+  availableSuperThreads = data.superthreads ?? [];
 
+  renderSuperThreadSidebar();
+  renderSuperThreadSuggestions();
+  syncSuperThreadMatch();
+}
+
+function renderSuperThreadSidebar() {
   const container = document.getElementById("superthread-list");
+  if (!container) return;
 
-  container.innerHTML = data.superthreads
+  container.innerHTML = availableSuperThreads
     .map(
-      (superThread) =>
-        `<li> <button class="superthread-item" data-superthread-id=${superThread.id}> <span class="superthread-title" >${superThread.title}</span > <span class="superthread-meta">${superThread.numSubThreads} subthreads</span> </button> </li>`,
+      (superThread) => `
+        <li>
+          <button class="superthread-item" data-superthread-id="${escapeHtml(superThread.id)}">
+            <span class="superthread-title">${escapeHtml(superThread.title)}</span>
+            <span class="superthread-meta">${escapeHtml(superThread.numSubThreads)} subthreads</span>
+          </button>
+        </li>
+      `,
     )
     .join("");
 }
@@ -95,11 +116,28 @@ function configCreatePost() {
     const title = titleInput.value;
     const topic = postTopicInput.value;
     const body = postBodyInput.value;
-
-    
   });
 }
 
+function renderSuperThreadSuggestions() {
+  const datalist = document.getElementById("superthread-suggestions");
+  if (!datalist) return;
+
+  datalist.innerHTML = availableSuperThreads
+    .map((st) => `<option value="${escapeHtml(st.title)}"></option>`)
+    .join("");
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+configPagination();
+configSuperThreadList();
 configCancelButton();
 configNewButton();
 loadSuperThreads();

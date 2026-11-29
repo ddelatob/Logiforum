@@ -50,17 +50,21 @@
           </div>
 
           <div class="superthread-picker">
-            <select id="superthread-select" required>
-              <option value="" disabled selected>Select Superthread</option>
-
-              <option value="__new__">+ Start a new superthread...</option>
-            </select>
-            <input
-              type="text"
-              id="new-superthread-input"
-              placeholder="New superthread title"
-              hidden
-            />
+            <div class="superthread-input-row">
+              <input
+                id="superthread-input"
+                type="text"
+                list="superthread-suggestions"
+                placeholder="Type an existing superthread name..."
+                autocomplete="off"
+              />
+              <datalist id="superthread-suggestions"></datalist>
+              <span
+                id="superthread-match-status"
+                data-state="empty"
+                aria-live="polite"
+              ></span>
+            </div>
           </div>
 
           <input

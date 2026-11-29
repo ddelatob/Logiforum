@@ -17,7 +17,7 @@ export async function initDb() {
 
         CREATE TABLE IF NOT EXISTS subthreads (
             id SERIAL PRIMARY KEY,
-            super_thread_id INTEGER NOT NULL,REFERENCES superthreads(id) ON DELETE CASCADE,
+            super_thread_id INTEGER NOT NULL REFERENCES superthreads(id) ON DELETE CASCADE,
             title TEXT NOT NULL,
             topic TEXT DEFAULT 'General',
             body TEXT DEFAULT '',

@@ -1,4 +1,5 @@
 import express from "express";
+import { pool, initDb } from "./db.js";
 
 const app = express();
 const PORT = 3000;
@@ -7,35 +8,35 @@ app.use(express.json());
 
 app.use(express.static("public"));
 
-let subThreads = [
-  {
-    id: 1,
-    superThreadId: 1,
-    title: "How do AND gates work?",
-    author: "user1",
-    topic: "Logic Gates",
-  },
-  {
-    id: 2,
-    superThreadId: 1,
-    title: "Verilog vs VHDL",
-    author: "user2",
-    topic: "Verilog / VHDL",
-  },
-];
+// let subThreads = [
+//   {
+//     id: 1,
+//     superThreadId: 1,
+//     title: "How do AND gates work?",
+//     author: "user1",
+//     topic: "Logic Gates",
+//   },
+//   {
+//     id: 2,
+//     superThreadId: 1,
+//     title: "Verilog vs VHDL",
+//     author: "user2",
+//     topic: "Verilog / VHDL",
+//   },
+// ];
 
-let superthreads = [
-  {
-    id: 1,
-    title: "Digital Logic & Gate Design",
-    numSubThreads: 2,
-  },
-  {
-    id: 2,
-    title: "Sequential Circuits & Flip-Flops",
-    numSubThreads: 0,
-  },
-];
+// let superthreads = [
+//   {
+//     id: 1,
+//     title: "Digital Logic & Gate Design",
+//     numSubThreads: 2,
+//   },
+//   {
+//     id: 2,
+//     title: "Sequential Circuits & Flip-Flops",
+//     numSubThreads: 0,
+//   },
+// ];
 
 app.get("/api/subthreads", async (req, res) => {
   try {
@@ -47,7 +48,7 @@ app.get("/api/subthreads", async (req, res) => {
     const offset = (page - 1) * limit;
 
     if (superThreadId == null || Number.isNaN(superThreadId)) {
-      return res.json({ subthreads: [], totalPages: 0 });
+      return res.json({ subThreads: [], totalPages: 0 });
     }
 
     const countResult = await pool.query(
@@ -83,7 +84,7 @@ app.get("/api/subthreads", async (req, res) => {
 });
 
 app.post("/api/subthreads", (req, res) => {
-  const { title, superThreadId, author, topic } = req.body;
+  const { title, superThreadId, author, topic, body} = req.body;
   const newPost = { id: Date.now(), superThreadId, title, author, topic };
   subThreads.unshift(newPost);
   res.status(201).json(newPost);
@@ -110,7 +111,7 @@ app.get("/api/superthreads", async (req, res) => {
         FROM superthreads st
         LEFT JOIN subthreads sub ON sub.super_thread_id = st.id
         GROUP BY st.id
-        ORDER BY st.id ASC
+        ORDER BY st.id, st.title ASC
       `);
     res.json({ superthreads: rows });
   } catch (err) {
@@ -119,6 +120,7 @@ app.get("/api/superthreads", async (req, res) => {
   }
 });
 
+await initDb();
 app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });

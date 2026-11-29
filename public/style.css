@@ -258,12 +258,6 @@ button:hover {
   font-size: 1.25rem;
 }
 
-.superthread-picker {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
 .create-view select,
 .create-view input,
 .create-view textarea {
@@ -291,4 +285,38 @@ button:hover {
   background: transparent;
   color: var(--gray-b);
   border: 1px solid var(--gray-7);
+}
+.superthread-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.superthread-input-row #superthread-input {
+  flex: 1;
+  width: 100%;
+}
+
+#superthread-match-status {
+  flex: 0 0 auto;
+  width: 1.5rem;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#superthread-match-status[data-state="empty"]::before {
+  content: "";
+}
+
+#superthread-match-status[data-state="matched"]::before {
+  content: "✓";
+  color: #16a34a;
+}
+
+#superthread-match-status[data-state="unmatched"]::before {
+  content: "✕";
+  color: #ef4444;
 }
