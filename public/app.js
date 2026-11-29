@@ -1,6 +1,7 @@
 let activeSuperThreadId = null;
 let currentPage = 1;
 let availableSuperThreads = [];
+let matchedSuperThreadId = null;
 // Frontend JavaScript running in the user's browser
 async function loadPosts(page) {
   // 1. Sends the GET request to server.js and PAUSES until server calls res.json(...)
@@ -77,6 +78,34 @@ function renderSuperThreadSidebar() {
     .join("");
 }
 
+function syncSuperThreadMatch() {
+  const input = document.getElementById("superthread-input");
+  const statusEl = document.getElementById("superthread-match-status");
+  if (!input || !statusEl) return;
+
+  const query = input.value.trim().toLowerCase();
+  statusEl.textContent = "";
+
+  if (!query) {
+    matchedSuperThreadId = null;
+    statusEl.dataset.state = "empty";
+    return;
+  }
+
+  const match = availableSuperThreads.find(
+    (st) => st.title.trim().toLowerCase() === query,
+  );
+
+  if (match) {
+    matchedSuperThreadId = match.id;
+    input.value = match.title;
+    statusEl.dataset.state = "matched";
+  } else {
+    matchedSuperThreadId = null;
+    statusEl.dataset.state = "unmatched";
+  }
+}
+
 function updateActiveSidebarState() {
   document
     .querySelectorAll(".superthread-item[data-superthread-id")
@@ -107,15 +136,61 @@ function configCancelButton() {
 }
 
 function configCreatePost() {
+  const form = document.getElementById("create-view");
   const titleInput = document.querySelector("#post-title-input");
-  const postTopicInput = document.querySelector("#post-topic-input");
-  const postBodyInput = document.querySelector("#post-body-input");
-  const postButton = document.querySelector("postSubmitBtn");
+  const topicInput = document.querySelector("#post-topic-input");
+  const bodyInput = document.querySelector("#post-body-input");
+  const submitBtn = form?.querySelector(".post-submit-btn");
 
-  postButton.addEventListener("click", () => {
+  if (!form || !titleInput || !topicInput || !bodyInput) return;
+
+  form.addEventListener("submit", async (event) => {
     const title = titleInput.value;
-    const topic = postTopicInput.value;
-    const body = postBodyInput.value;
+    const topic = topic.value;
+    const body = bodyInput.value;
+
+    if (!matchedSuperThreadId) {
+      alert("Please select an existing superthread from the list.");
+      document.getElementById("superthread-input")?.focus();
+      return;
+    }
+    if (!title) {
+      titleInput.focus();
+      return;
+    }
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const response = await fetch("/api/subthreads", {
+        method: "POST",
+        headers: { "Content-Type:": "application/json" },
+        body: JSON.stringify({
+          superThreadId: matchedSuperThreadId,
+          title,
+          topic: topic || null,
+          body: body || null,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to create post (${response.status})`);
+      }
+
+      form.reset();
+      matchedSuperThreadId = null;
+      const statusEl = document.getElementById("superthread-match-status");
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.dataset.state = "empty";
+      }
+      document.getElementById("create-view").hidden = true;
+      document.getElementById("feed-view").hidden = false;
+      await Promise.all([loadSuperThreads(), loadPosts(1)]);
+    } catch (err) {
+      console.error(err);
+      alert("Could not publish your post. Please try again.");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 }
 
@@ -136,6 +211,15 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+function configSuperThreadPicker() {
+  const input = document.getElementById("superthread-input");
+  if (!input) return;
+
+  input.addEventListener("input", syncSuperThreadMatch);
+  input.addEventListener("change", syncSuperThreadMatch);
+}
+
+configSuperThreadPicker();
 configPagination();
 configSuperThreadList();
 configCancelButton();
