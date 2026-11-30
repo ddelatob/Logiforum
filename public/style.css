@@ -191,6 +191,48 @@ body {
   border-radius: 10px;
   padding: 1rem 1.25rem;
   color: #faf9f9;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.posts:hover {
+  border-color: var(--gray-9);
+}
+
+.post-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.post-topic {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  background-color: var(--gray-3);
+  color: var(--my-light-turquoise);
+  flex-shrink: 0;
+}
+
+.post-details {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-7);
+}
+
+.post-body {
+  margin: 0 0 0.5rem;
+  line-height: 1.5;
+  color: #faf9f9;
+  white-space: pre-wrap;
+}
+
+.post-meta {
+  font-size: 0.8rem;
+  color: var(--gray-b);
 }
 
 .posts h2 {

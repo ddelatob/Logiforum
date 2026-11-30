@@ -4,39 +4,26 @@ import { pool, initDb } from "./db.js";
 const app = express();
 const PORT = 3000;
 
+async function findSuperThreadById(superThreadId) {
+  const id = Number(superThreadId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return null;
+  }
+  const superThread = await pool.query(
+    `
+    SELECT *
+    FROM superthreads st
+    WHERE st.id = $1
+    `,
+    [id],
+  );
+
+  return superThread.rows[0] ?? null;
+}
+
 app.use(express.json());
 
 app.use(express.static("public"));
-
-// let subThreads = [
-//   {
-//     id: 1,
-//     superThreadId: 1,
-//     title: "How do AND gates work?",
-//     author: "user1",
-//     topic: "Logic Gates",
-//   },
-//   {
-//     id: 2,
-//     superThreadId: 1,
-//     title: "Verilog vs VHDL",
-//     author: "user2",
-//     topic: "Verilog / VHDL",
-//   },
-// ];
-
-// let superthreads = [
-//   {
-//     id: 1,
-//     title: "Digital Logic & Gate Design",
-//     numSubThreads: 2,
-//   },
-//   {
-//     id: 2,
-//     title: "Sequential Circuits & Flip-Flops",
-//     numSubThreads: 0,
-//   },
-// ];
 
 app.get("/api/subthreads", async (req, res) => {
   try {
@@ -83,11 +70,40 @@ app.get("/api/subthreads", async (req, res) => {
   }
 });
 
-app.post("/api/subthreads", (req, res) => {
-  const { title, superThreadId, author, topic, body} = req.body;
-  const newPost = { id: Date.now(), superThreadId, title, author, topic };
-  subThreads.unshift(newPost);
-  res.status(201).json(newPost);
+app.post("/api/subthreads", async (req, res) => {
+  const { superThreadId, title, topic, body } = req.body ?? {};
+
+  const parsedSuperThreadId = Number(superThreadId);
+  const cleanTitle = typeof title === "string" ? title.trim() : "";
+  const cleanTopic =
+    typeof topic === "string" && topic.trim() ? topic.trim() : null;
+  const cleanBody =
+    typeof body === "string" && body.trim() ? body.trim() : null;
+
+  if (!Number.isInteger(parsedSuperThreadId) || parsedSuperThreadId <= 0) {
+    return res
+      .status(400)
+      .json({ error: "A valid superThreadId is required." });
+  }
+  if (!cleanTitle) {
+    return res.status(400).json({ error: "Title is required." });
+  }
+
+  const superThread = await findSuperThreadById(parsedSuperThreadId);
+  if (!superThread) {
+    return res.status(404).json({ error: "Superthread not found." });
+  }
+
+  const insertResult = await pool.query(
+    `
+        INSERT INTO subthreads (super_thread_id, title, body)
+        VALUES ($1, $2, $3)
+        RETURNING id, super_thread_id AS "superThreadId", title, body
+      `,
+    [parsedSuperThreadId, cleanTitle, cleanBody],
+  );
+
+  return res.status(201).json({ subThread: insertResult.rows[0] });
 });
 
 app.post("/api/superthreads", (req, res) => {

@@ -19,8 +19,39 @@ async function loadPosts(page) {
   // 3. Updates the webpage's HTML (DOM) using the data from the server
   const container = document.getElementById("posts-container");
   container.innerHTML = data.subThreads
-    .map((post) => `<article class="posts"><h2>${post.title}</h2></article>`)
+    .map(
+      (post) => `
+      <article class="posts" data-post-id="${escapeHtml(post.id)}" aria-expanded="false">
+        <div class="post-header">
+          <h2>${escapeHtml(post.title)}</h2>
+          ${post.topic ? `<span class="post-topic">${escapeHtml(post.topic)}</span>` : ""}
+        </div>
+        <div class="post-details" hidden>
+          <p class="post-body">${escapeHtml(post.body || "No body text.")}</p>
+          ${post.author ? `<span class="post-meta">Posted by ${escapeHtml(post.author)}</span>` : ""}
+        </div>
+      </article>
+    `,
+    )
     .join("");
+}
+
+function configPostExpand() {
+  const container = document.getElementById("posts-container");
+  if (!container) return;
+
+  container.addEventListener("click", (event) => {
+    const postEl = event.target.closest(".posts");
+    if (!postEl || !container.contains(postEl)) return;
+
+    const isExpanded = postEl.classList.toggle("expanded");
+    postEl.setAttribute("aria-expanded", String(isExpanded));
+
+    const details = postEl.querySelector(".post-details");
+    if (details) {
+      details.hidden = !isExpanded;
+    }
+  });
 }
 
 function configPagination() {
@@ -117,7 +148,7 @@ function updateActiveSidebarState() {
 
 function configNewButton() {
   const button = document.querySelector(".new-btn");
-  const createView = document.querySelector(".create-view");
+  const createView = document.getElementById("create-view");
   const postWrapper = document.querySelector("#feed-view");
   button.addEventListener("click", () => {
     createView.hidden = false;
@@ -145,8 +176,10 @@ function configCreatePost() {
   if (!form || !titleInput || !topicInput || !bodyInput) return;
 
   form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
     const title = titleInput.value;
-    const topic = topic.value;
+    const topic = topicInput.value;
     const body = bodyInput.value;
 
     if (!matchedSuperThreadId) {
@@ -163,7 +196,7 @@ function configCreatePost() {
     try {
       const response = await fetch("/api/subthreads", {
         method: "POST",
-        headers: { "Content-Type:": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           superThreadId: matchedSuperThreadId,
           title,
@@ -225,3 +258,5 @@ configSuperThreadList();
 configCancelButton();
 configNewButton();
 loadSuperThreads();
+configCreatePost();
+configPostExpand();
