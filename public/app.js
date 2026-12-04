@@ -44,13 +44,11 @@ function configPostExpand() {
     const postEl = event.target.closest(".posts");
     if (!postEl || !container.contains(postEl)) return;
 
-    const isExpanded = postEl.classList.toggle("expanded");
-    postEl.setAttribute("aria-expanded", String(isExpanded));
-
-    const details = postEl.querySelector(".post-details");
-    if (details) {
-      details.hidden = !isExpanded;
-    }
+    const postId = Number(postEl.dataset.postId);
+    const post = feedState.loadedPosts.find((p) => Number(p.id) === postId);
+    if (!post) return;
+    post.expanded = !post.expanded;
+    renderVisibleWindow();
   });
 }
 
@@ -76,8 +74,16 @@ function configSuperThreadList() {
       activeSuperThreadId =
         activeSuperThreadId === clickedId ? null : clickedId;
 
+      resetFeedState(activeSuperThreadId);
+      const container = document.getElementById("posts-container");
+      if (container) container.scrollTop = 0;
+
       updateActiveSidebarState();
-      loadPosts(currentPage);
+      if (activeSuperThreadId !== null) {
+        fetchSubthreads();
+      } else if (container) {
+        container.innerHTML = "";
+      }
     });
 }
 
@@ -217,7 +223,7 @@ function configCreatePost() {
       }
       document.getElementById("create-view").hidden = true;
       document.getElementById("feed-view").hidden = false;
-      await Promise.all([loadSuperThreads(), loadPosts(1)]);
+      await Promise.all([loadSuperThreads(), fetchSubthreads()]);
     } catch (err) {
       console.error(err);
       alert("Could not publish your post. Please try again.");
@@ -252,8 +258,148 @@ function configSuperThreadPicker() {
   input.addEventListener("change", syncSuperThreadMatch);
 }
 
+const feedState = {
+  activeSuperThreadId: null,
+  loadedPosts: [],
+  nextPage: 1,
+  hasMore: true,
+  isFetching: false,
+  estimatedRowHeight: 72,
+  measuredHeights: new Map(),
+  overscan: 4,
+};
+
+function resetFeedState(superThreadId) {
+  feedState.activeSuperThreadId = superThreadId;
+  feedState.loadedPosts = [];
+  feedState.measuredHeights.clear();
+  feedState.nextPage = 1;
+  feedState.hasMore = true;
+  feedState.isFetching = false;
+}
+
+async function fetchSubthreads() {
+  if (
+    feedState.isFetching ||
+    !feedState.hasMore ||
+    feedState.activeSuperThreadId === null
+  ) {
+    return;
+  }
+  feedState.isFetching = true;
+
+  try {
+    const params = new URLSearchParams({
+      superThread: feedState.activeSuperThreadId,
+      page: feedState.nextPage,
+      limit: 50,
+    });
+    const res = await fetch(`/api/subthreads?${params}`);
+    const data = await res.json();
+
+    feedState.loadedPosts.push(...data.subThreads);
+    feedState.hasMore = data.hasMore;
+    feedState.nextPage += 1;
+    renderVisibleWindow();
+  } finally {
+    feedState.isFetching = false;
+  }
+}
+
+let ESTIMATED_ROW_HEIGHT = 94;
+let OVERSCAN = 4;
+
+function getRowHeight(post) {
+  return feedState.measuredHeights.get(post.id) ?? ESTIMATED_ROW_HEIGHT;
+}
+
+function renderVisibleWindow() {
+  const container = document.getElementById("posts-container");
+  if (!container) return;
+
+  const scrollTop = container.scrollTop;
+  const viewportHeight = container.clientHeight;
+
+  let y = 0;
+  let startIndex = 0;
+  while (
+    startIndex < feedState.loadedPosts.length &&
+    y + getRowHeight(feedState.loadedPosts[startIndex]) < scrollTop
+  ) {
+    y += getRowHeight(feedState.loadedPosts[startIndex]);
+    startIndex++;
+  }
+
+  const bufferedStart = Math.max(0, startIndex - OVERSCAN);
+  let topSpacer = 0;
+  for (let i = 0; i < bufferedStart; i++) {
+    topSpacer += getRowHeight(feedState.loadedPosts[i]);
+  }
+
+  let endIndex = startIndex;
+  let visibleY = y;
+  while (
+    endIndex < feedState.loadedPosts.length &&
+    visibleY < scrollTop + viewportHeight
+  ) {
+    visibleY += getRowHeight(feedState.loadedPosts[endIndex]);
+    endIndex++;
+  }
+  const bufferedEnd = Math.min(
+    feedState.loadedPosts.length,
+    endIndex + OVERSCAN,
+  );
+
+  let bottomSpacer = 0;
+  for (let i = bufferedEnd; i < feedState.loadedPosts.length; i++) {
+    bottomSpacer += getRowHeight(feedState.loadedPosts[i]);
+  }
+
+  const slice = feedState.loadedPosts.slice(bufferedStart, bufferedEnd);
+  container.innerHTML = `
+    <div style="height:${topSpacer}px; flex-shrink:0;"></div>
+    ${slice
+      .map(
+        (post) => `
+          <article class="posts" data-post-id="${escapeHtml(post.id)}">
+            <div class="post-header">
+              <h2>${escapeHtml(post.title)}</h2>
+              ${post.topic ? `<span class="post-topic">${escapeHtml(post.topic)}</span>` : ""}
+            </div>
+            <div class="post-details" ${post.expanded ? "" : "hidden"}>
+              <p class="post-body">${escapeHtml(post.body || "No body text.")}</p>
+              ${post.author ? `<span class="post-meta">Posted by ${escapeHtml(post.author)}</span>` : ""}
+              
+            </div>
+          </article>
+        `,
+      )
+      .join("")}
+    <div style="height:${bottomSpacer}px; flex-shrink:0;"></div>
+  `;
+
+  container.querySelectorAll(".posts").forEach((el) => {
+    const id = Number(el.dataset.postId);
+    feedState.measuredHeights.set(id, el.offsetHeight + 12);
+  });
+
+  if (feedState.hasMore && bufferedEnd >= feedState.loadedPosts.length - 3) {
+    fetchSubthreads();
+  }
+}
+
+let scrollScheduled = false;
+document.getElementById("posts-container").addEventListener("scroll", () => {
+  if (scrollScheduled) return;
+  scrollScheduled = true;
+  requestAnimationFrame(() => {
+    renderVisibleWindow();
+    scrollScheduled = false;
+  });
+});
+
 configSuperThreadPicker();
-configPagination();
+//configPagination();
 configSuperThreadList();
 configCancelButton();
 configNewButton();

@@ -28,7 +28,7 @@ app.use(express.static("public"));
 app.get("/api/subthreads", async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.max(parseInt(req.query.limit, 10) || 5, 1);
+    const limit = Math.max(parseInt(req.query.limit, 10) || 20, 1);
     const superThreadId = req.query.superThread
       ? parseInt(req.query.superThread, 10)
       : null;
@@ -51,18 +51,21 @@ app.get("/api/subthreads", async (req, res) => {
 
     const postResult = await pool.query(
       `
-    SELECT id, super_thread_id AS "superThreadId", title, body, author
+    SELECT id, super_thread_id AS "superThreadId", title, body, author, topic
     FROM subthreads
     WHERE super_thread_id = $1
     ORDER BY id DESC
     LIMIT $2 OFFSET $3
   `,
-      [superThreadId, limit, offset],
+      [superThreadId, limit + 1, offset],
     );
 
+    const hasMore =  postResult.rows.length > limit;
+    const subThreads = postResult.rows.slice(0, limit);
+
     res.json({
-      subThreads: postResult.rows,
-      totalPages: Math.ceil(total / limit),
+      subThreads,
+      hasMore,
     });
   } catch (err) {
     console.error(err);
@@ -96,11 +99,11 @@ app.post("/api/subthreads", async (req, res) => {
 
   const insertResult = await pool.query(
     `
-        INSERT INTO subthreads (super_thread_id, title, body)
-        VALUES ($1, $2, $3)
+        INSERT INTO subthreads (super_thread_id, title, body, topic)
+        VALUES ($1, $2, $3, $4)
         RETURNING id, super_thread_id AS "superThreadId", title, body
       `,
-    [parsedSuperThreadId, cleanTitle, cleanBody],
+    [parsedSuperThreadId, cleanTitle, cleanBody, cleanTopic],
   );
 
   return res.status(201).json({ subThread: insertResult.rows[0] });

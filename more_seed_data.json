@@ -1,0 +1,537 @@
+[
+  {
+    "title": "Why NAND and NOR are called universal gates",
+    "topic": "Gates",
+    "body": "Any Boolean function can be constructed using only NAND gates or only NOR gates. Start by building an inverter (tie inputs together), then combine them for AND, OR, and XOR."
+  },
+  {
+    "title": "De Morgan's First Law with three variables",
+    "topic": "Boolean",
+    "body": "The complement of a product equals the sum of the complements: (A·B·C)' = A' + B' + C'. Helpful when converting SOP expressions into equivalent NOR or NAND forms."
+  },
+  {
+    "title": "De Morgan's Second Law and bubble pushing",
+    "topic": "Boolean",
+    "body": "(A + B + C)' = A'·B'·C'. Visually on a schematic, pushing an inversion bubble through an OR gate turns it into an AND gate with inverted inputs."
+  },
+  {
+    "title": "Building XOR from basic AND, OR, and NOT gates",
+    "topic": "Gates",
+    "body": "A ⊕ B expands to A'B + AB'. That takes two inverters, two AND gates, and one OR gate—which is why dedicated XOR gates save area and delay."
+  },
+  {
+    "title": "XNOR as an equivalence detector",
+    "topic": "Boolean",
+    "body": "XNOR outputs 1 whenever inputs match (AB + A'B'). In comparators and parity checkers, even parity uses XOR while odd parity / equality checks pair naturally with XNOR."
+  },
+  {
+    "title": "Simplifying A + A'B using absorption/reduction",
+    "topic": "Boolean",
+    "body": "Since A + A'B = (A + A')(A + B) = 1·(A + B) = A + B, you can drop the A' term whenever A is already ORed into the expression."
+  },
+  {
+    "title": "Consensus theorem: XY + X'Z + YZ = XY + X'Z",
+    "topic": "Boolean",
+    "body": "The YZ term is redundant because whenever Y = 1 and Z = 1, either X = 1 (making XY = 1) or X = 0 (making X'Z = 1). Removing it eliminates an extra gate."
+  },
+  {
+    "title": "Why SOP vs POS matters for 2-level logic",
+    "topic": "Boolean",
+    "body": "Sum-of-Products maps directly to an AND-OR (or NAND-NAND) network, while Product-of-Surms maps to an OR-AND (or NOR-NOR) network. Pick whichever has fewer literals or terms."
+  },
+  {
+    "title": "Converting AND-OR to NAND-NAND cleanly",
+    "topic": "Gates",
+    "body": "Insert double bubbles on every AND output and OR input. Because double negation cancels out, an AND-OR circuit converts directly into NAND gates without extra delay."
+  },
+  {
+    "title": "Converting OR-AND to NOR-NOR cleanly",
+    "topic": "Gates",
+    "body": "Add double inversions between OR stages and the final AND stage. Each OR with inverted inputs/output acts as a NOR, giving a pure NOR-NOR implementation."
+  },
+  {
+    "title": "Tristate buffers vs multiplexers on shared buses",
+    "topic": "Gates",
+    "body": "Tristate buffers let multiple drivers share a wire when only one enable line is active, whereas a mux actively selects signals without high-impedance bus contention."
+  },
+  {
+    "title": "Floating inputs on CMOS gates and why they hurt",
+    "topic": "Gates",
+    "body": "Leaving a CMOS input unconnected can let it sit near mid-rail, causing both PMOS and NMOS transistors to conduct simultaneously—raising static power and causing erratic output."
+  },
+  {
+    "title": "Half adder sum and carry equations",
+    "topic": "Boolean",
+    "body": "For inputs A and B, Sum = A ⊕ B and Carry = A·B. It handles two single bits cleanly but lacks a carry-in input for chaining multi-bit additions."
+  },
+  {
+    "title": "Full adder carry-out expansion",
+    "topic": "Boolean",
+    "body": "Cout = AB + Cin(A ⊕ B) (equivalently AB + BCin + ACin). Notice how AB + BCin + ACin is a majority-of-three function."
+  },
+  {
+    "title": "Majority-of-three voter circuit in Boolean form",
+    "topic": "Boolean",
+    "body": "Outputs 1 when at least two of A, B, C are 1: M(A,B,C) = AB + BC + CA. Useful in triple modular redundancy (TMR) fault-tolerant designs."
+  },
+  {
+    "title": "4-variable Karnaugh map grouping rules",
+    "topic": "K-Map",
+    "body": "Group adjacent 1s in powers of two (1, 2, 4, 8, 16), wrap around edges and corners, and make groups as large as possible without covering extra 0s."
+  },
+  {
+    "title": "Essential prime implicants vs non-essential ones",
+    "topic": "K-Map",
+    "body": "A prime implicant is essential if it covers at least one minterm that no other prime implicant covers. Every essential prime implicant must stay in a minimal cover."
+  },
+  {
+    "title": "Don't-care conditions (X) in K-maps",
+    "topic": "K-Map",
+    "body": "Treat X cells as 1 if they help form a bigger group, or as 0 if they don't. Never form a group made *only* of don't-cares."
+  },
+  {
+    "title": "Gray code ordering along K-map axes",
+    "topic": "K-Map",
+    "body": "Adjacent columns/rows use 00, 01, 11, 10 so only one variable changes per step. That single-bit step is what makes geometric adjacency correspond to Boolean reduction."
+  },
+  {
+    "title": "Static-1 hazards when switching adjacent K-map groups",
+    "topic": "Hazards",
+    "body": "When transitioning between two adjacent 1-groups where one variable flips from 1 to 0 and its complement flips from 0 to 1, a brief 0 glitch can appear. Adding the consensus term fixes it."
+  },
+  {
+    "title": "Static-0 hazards in POS / NOR-NOR networks",
+    "topic": "Hazards",
+    "body": "A static-0 hazard happens when an output supposed to stay at 0 briefly glitches to 1 during an input change. Adding the dual consensus sum term eliminates the glitch."
+  },
+  {
+    "title": "Dynamic hazards vs static hazards",
+    "topic": "Hazards",
+    "body": "A static hazard is a single unwanted pulse on a constant output; a dynamic hazard is multiple transitions (like 1 -> 0 -> 1 -> 0) when the output is only supposed to change once."
+  },
+  {
+    "title": "Why Shannon expansion is useful for mux synthesis",
+    "topic": "Boolean",
+    "body": "Expanding around variable X gives f(X, Y...) = X'·f(0, Y...) + X·f(1, Y...). It maps directly onto a 2:1 multiplexer with X as the select line."
+  },
+  {
+    "title": "Reed-Muller / XOR-AND expressions vs standard SOP",
+    "topic": "Boolean",
+    "body": "Some arithmetic and parity functions are dramatically smaller with XOR and AND (Zhegalkin / Reed-Muller form) than with OR and AND."
+  },
+  {
+    "title": "Self-dual Boolean functions explained",
+    "topic": "Boolean",
+    "body": "A function f is self-dual if f(x1', x2', ..., xn') = f(x1, x2, ..., xn)'. Every self-dual function has exactly half its truth-table outputs equal to 1."
+  },
+  {
+    "title": "Monotone Boolean functions and unate logic",
+    "topic": "Boolean",
+    "body": "A function is positive unate in x if increasing x from 0 to 1 never causes the output to drop from 1 to 0. Unate functions have no static hazards when implemented in two levels."
+  },
+  {
+    "title": "2:1 multiplexer Boolean equation",
+    "topic": "Gates",
+    "body": "With select S, input D0 when S=0, and input D1 when S=1: Y = S'·D0 + S·D1. Adding an enable E multiplies the whole expression by E."
+  },
+  {
+    "title": "Active-low enable pins and bubble convention",
+    "topic": "Gates",
+    "body": "An overbar or bubble on CE / OE / G means the pin is asserted at logic LOW (0). Watch out for mixed active-high and active-low signals on decoders and latches."
+  },
+  {
+    "title": "3-to-8 decoder minterm generation",
+    "topic": "Boolean",
+    "body": "Each output Yi of a 3:8 decoder asserts a distinct minterm m_i of the three select inputs. Any 3-variable SOP function can be built by ORing selected decoder outputs."
+  },
+  {
+    "title": "Priority encoder vs standard binary encoder",
+    "topic": "Boolean",
+    "body": "A standard encoder assumes only one input line is active at a time, whereas a priority encoder assigns precedence (e.g., highest index wins) when multiple inputs are 1."
+  },
+  {
+    "title": "Bubble-to-bubble logic delay intuition",
+    "topic": "Gates",
+    "body": "Inverting signals early or late changes gate types without changing logical truth, but extra series inverters still add propagation delay and capacitance."
+  },
+  {
+    "title": "XOR gate implemented with four NAND gates",
+    "topic": "Gates",
+    "body": "Classic 4-NAND XOR: N1 = NAND(A, B), N2 = NAND(A, N1), N3 = NAND(N1, B), Y = NAND(N2, N3). Great trick when you only have quad 2-input NAND ICs."
+  },
+  {
+    "title": "XNOR gate implemented with four NOR gates",
+    "topic": "Gates",
+    "body": "Dual to the 4-NAND XOR: build intermediate NOR stages to get AB + A'B' using only 2-input NOR gates."
+  },
+  {
+    "title": "Boolean identity vs tautology vs contradiction",
+    "topic": "Boolean",
+    "body": "An identity holds for all assignments of its variables; a tautology always evaluates to 1; a contradiction always evaluates to 0."
+  },
+  {
+    "title": "Idempotent, identity, and null (domination) laws",
+    "topic": "Boolean",
+    "body": "Idempotent: A + A = A, A·A = A. Identity: A + 0 = A, A·1 = A. Null/Domination: A + 1 = 1, A·0 = 0."
+  },
+  {
+    "title": "Involution (double negation) law: (A')' = A",
+    "topic": "Boolean",
+    "body": "Inverting a Boolean variable twice restores its original value. In hardware, two back-to-back inverters buffer a signal and restore drive strength."
+  },
+  {
+    "title": "Absorption law: A + AB = A and A(A + B) = A",
+    "topic": "Boolean",
+    "body": "If a term is already implied by another term, adding or ANDing it doesn't change the result: A + AB = A(1 + B) = A·1 = A."
+  },
+  {
+    "title": "Combining / adjacency law: AB + AB' = A",
+    "topic": "Boolean",
+    "body": "When two product terms are identical except for one complemented variable, factor out the common part: AB + AB' = A(B + B') = A."
+  },
+  {
+    "title": "Distributive law: A(B + C) = AB + AC and A + BC = (A + B)(A + C)",
+    "topic": "Boolean",
+    "body": "Unlike ordinary arithmetic, OR distributes over AND as well as AND over OR. The second form is key for factoring expressions into POS."
+  },
+  {
+    "title": "Minterms vs maxterms numbering convention",
+    "topic": "Boolean",
+    "body": "For minterm m_i, a 1 in binary index i means the variable is uncomplemented; for maxterm M_i, a 1 in binary index i means the variable is complemented (De Morgan dual)."
+  },
+  {
+    "title": "Complement of a sum-of-minterms expression",
+    "topic": "Boolean",
+    "body": "For an n-variable function, the minterms not in f form f', and their indices correspond to the maxterms of f: ∑m(list) = ∏M(remaining indices)."
+  },
+  {
+    "title": "Quine-McCluskey tabular method overview",
+    "topic": "K-Map",
+    "body": "Useful when you have 5+ variables where visual K-maps get messy: group minterms by number of 1s, merge pairs differing by 1 bit, and build a prime implicant chart."
+  },
+  {
+    "title": "Petrick's method for selecting minimal prime implicants",
+    "topic": "K-Map",
+    "body": "After finding essential prime implicants, write a POS expression representing all ways to cover the remaining minterms, expand it, and pick the term with fewest literals/implicants."
+  },
+  {
+    "title": "Open-drain / wired-AND behavior with pull-up resistors",
+    "topic": "Gates",
+    "body": "Open-drain outputs pull low (0) or release to high-Z; a pull-up resistor pulls the line high (1) when all drivers release, creating a wired-AND function."
+  },
+  {
+    "title": "Parity generator and checker using XOR trees",
+    "topic": "Boolean",
+    "body": "Cascading XOR gates computes the parity bit across a data word. At the receiver, XORing data bits with the received parity bit flags single-bit errors."
+  },
+  {
+    "title": "Carry lookahead (CLA) generate and propagate signals",
+    "topic": "Boolean",
+    "body": "For each bit i, Generate G_i = A_i·B_i and Propagate P_i = A_i ⊕ B_i (or A_i + B_i). Carry equations flatten in depth so carries resolve faster than ripple carry."
+  },
+  {
+    "title": "Magnitude comparator logic for 1-bit inputs A and B",
+    "topic": "Boolean",
+    "body": "(A > B) = A·B', (A < B) = A'·B, and (A = B) = (A ⊕ B)'. Cascading stages compares from MSB down to LSB."
+  },
+  {
+    "title": "Seven-segment display decoder segments as Boolean functions",
+    "topic": "Boolean",
+    "body": "Each segment (a through g) is a 4-variable function of BCD inputs D3..D0 with minterms 10..15 marked as don't-cares (X) for standard decimal digits."
+  },
+  {
+    "title": "Why XOR is both commutative and associative",
+    "topic": "Boolean",
+    "body": "(A ⊕ B) ⊕ C = A ⊕ (B ⊕ C) and A ⊕ B = B ⊕ A. That associativity lets you balance wide XOR trees into log2(N) gate levels."
+  },
+  {
+    "title": "XNOR associativity: don't confuse it with XOR!",
+    "topic": "Boolean",
+    "body": "Unlike XOR, XNOR is NOT associative in the naive sense: (A ⊙ B) ⊙ C is not equal to A ⊙ (B ⊙ C) for all inputs—always check truth tables for 3+ inputs."
+  },
+  {
+    "title": "Checking if a gate is symmetric in its inputs",
+    "topic": "Boolean",
+    "body": "A function is totally symmetric if permuting any of its inputs leaves the output unchanged. AND, OR, NAND, NOR, XOR, and XNOR are all totally symmetric."
+  },
+  {
+    "title": "Functionally complete gate sets beyond NAND and NOR",
+    "topic": "Gates",
+    "body": "{AND, NOT} and {OR, NOT} are functionally complete. Interestingly, {MUX, 0, 1} is also functionally complete, whereas {AND, OR} alone is not (no negation)."
+  },
+  {
+    "title": "Why {AND, OR} cannot implement inversion",
+    "topic": "Boolean",
+    "body": "Every expression built only from AND and OR is monotonic: setting more inputs to 1 can never make the output 0. Since NOT flips 1 to 0, you need negation."
+  },
+  {
+    "title": "Implicant vs prime implicant vs essential prime implicant",
+    "topic": "K-Map",
+    "body": "An implicant is any product term that never equals 1 when f = 0. A prime implicant cannot be expanded further; an essential prime implicant uniquely covers at least one 1."
+  },
+  {
+    "title": "SOP vs POS minimality: when POS is smaller",
+    "topic": "Boolean",
+    "body": "If a function has many 0s and few 1s, grouping 0s (maxterms / POS) often yields fewer gates and literals than grouping 1s (minterms / SOP)."
+  },
+  {
+    "title": "Using K-maps to find minimal POS directly",
+    "topic": "K-Map",
+    "body": "Group the 0s in the K-map to get the SOP expression for f', then apply De Morgan's law to flip it into minimal POS for f."
+  },
+  {
+    "title": "5-variable K-map: splitting into two 4-variable layers",
+    "topic": "K-Map",
+    "body": "For f(A, B, C, D, E), draw two 4-variable maps (E=0 and E=1) and check overlap between corresponding cells in both maps."
+  },
+  {
+    "title": "6-variable K-map: four 4-variable quadrants",
+    "topic": "K-Map",
+    "body": "A 6-variable K-map is typically laid out as four 4-variable maps with adjacency across shared borders—though algorithmic minimization is usually preferred at 6+ variables."
+  },
+  {
+    "title": "Glitches in asynchronous ripple vs synchronous logic",
+    "topic": "Hazards",
+    "body": "Combinational glitches can cause false triggers if fed into asynchronous clocks or latches, whereas synchronous flip-flops sample D only around the clock edge once signals settle."
+  },
+  {
+    "title": "Dual of a Boolean expression: step-by-step rule",
+    "topic": "Boolean",
+    "body": "To take the dual of an expression (without complementing variables), swap + and · and swap 0 and 1. Note: the dual is different from the complement!"
+  },
+  {
+    "title": "Complement vs dual: a classic exam trap",
+    "topic": "Boolean",
+    "body": "For f = AB + C, the dual is (A + B)C, while the complement (via De Morgan) is (A' + B')C'. Always keep dual and complement distinct."
+  },
+  {
+    "title": "Boolean difference (partial derivative) ∂f/∂x",
+    "topic": "Boolean",
+    "body": "Defined as f(x=1) ⊕ f(x=0). It equals 1 for input combinations where flipping variable x toggles the output f—handy in testing and logic synthesis."
+  },
+  {
+    "title": "Cofactors in Boolean reasoning and BDDs",
+    "topic": "Boolean",
+    "body": "The positive cofactor f_x is f with x=1, and the negative cofactor f_{x'} is f with x=0. Binary Decision Diagrams (BDDs) repeatedly split on cofactors."
+  },
+  {
+    "title": "Half subtractor borrow and difference equations",
+    "topic": "Boolean",
+    "body": "For A minus B: Difference = A ⊕ B, and Borrow-out = A'·B. Notice how borrow depends on A being 0 and B being 1."
+  },
+  {
+    "title": "Full subtractor equations and borrow chain",
+    "topic": "Boolean",
+    "body": "With borrow-in Bin, Diff = A ⊕ B ⊕ Bin and Bout = A'B + A'Bin + BBin. You can also build a subtractor from an adder by two's-complementing the subtrahend."
+  },
+  {
+    "title": "BCD to Excess-3 code conversion logic",
+    "topic": "Boolean",
+    "body": "Excess-3 adds 3 (0011) to each BCD digit (0..9), with codes 10..15 as don't-cares. Its self-complementing property simplifies nine's-complement subtraction."
+  },
+  {
+    "title": "Binary-to-Gray code conversion formula",
+    "topic": "Boolean",
+    "body": "For binary bits b_{n-1}..b_0, Gray code is g_{n-1} = b_{n-1} and g_i = b_{i+1} ⊕ b_i. Adjacent numbers in Gray code differ by exactly one bit."
+  },
+  {
+    "title": "Gray-to-Binary code conversion formula",
+    "topic": "Boolean",
+    "body": "Starting from MSB, b_{n-1} = g_{n-1} and b_i = b_{i+1} ⊕ g_i. Notice it cascades sequentially from MSB down to LSB."
+  },
+  {
+    "title": "Why Gray code helps in rotary encoders and async pointers",
+    "topic": "Boolean",
+    "body": "Because only one bit changes at a time between consecutive states, sampling during a transition can't produce a wildly wrong multi-bit jump."
+  },
+  {
+    "title": "Barrel shifter vs multi-step shift logic",
+    "topic": "Boolean",
+    "body": "A barrel shifter uses multiplexer stages to shift or rotate a word by arbitrary bit positions in a single combinational pass rather than one bit per clock cycle."
+  },
+  {
+    "title": "Demultiplexer (demux) as a single input routed to outputs",
+    "topic": "Gates",
+    "body": "A 1-to-N demux takes one data input D and routes it to one of N outputs chosen by select lines, leaving non-selected outputs at 0 (or disabled)."
+  },
+  {
+    "title": "Building a 4:1 mux from three 2:1 muxes",
+    "topic": "Gates",
+    "body": "Use S0 to select between (D0, D1) and (D2, D3) in two parallel 2:1 muxes, then feed their outputs into a third 2:1 mux controlled by S1."
+  },
+  {
+    "title": "Building an 8:1 mux from 4:1 and 2:1 muxes",
+    "topic": "Gates",
+    "body": "Two 4:1 muxes driven by S1, S0 handle the lower and upper four data inputs, and a final 2:1 mux driven by S2 picks between them."
+  },
+  {
+    "title": "Using a multiplexer as a universal truth-table lookup",
+    "topic": "Boolean",
+    "body": "An n-variable function can be implemented with a 2^n-to-1 mux by wiring data inputs to 0/1, or with a 2^(n-1)-to-1 mux by wiring remaining variable/complement pairs to data pins."
+  },
+  {
+    "title": "Using a decoder + OR gate to implement any Boolean function",
+    "topic": "Boolean",
+    "body": "Feed your n variables into an n-to-2^n decoder, and OR together the minterm lines corresponding to 1s in your truth table. Every SOP expression works this way."
+  },
+  {
+    "title": "Active-low decoder outputs with NAND / AND merging",
+    "topic": "Gates",
+    "body": "Decoders with active-low minterm outputs (0 when selected, 1 otherwise) pair naturally with a NAND gate (by De Morgan's law, NAND of active-low signals acts as an OR of active-high assertions)."
+  },
+  {
+    "title": "Propagation delay t_pd vs contamination delay t_cd",
+    "topic": "Gates",
+    "body": "t_pd is the worst-case (max) delay from input change to output change (setup/max-path timing), while t_cd is the best-case (min) delay (hold/min-path timing)."
+  },
+  {
+    "title": "Rising vs falling propagation delay (t_pLH and t_pHL)",
+    "topic": "Gates",
+    "body": "Because PMOS and NMOS mobilities differ in CMOS, output high-to-low and low-to-high delays aren't identical; t_pd is typically max(t_pLH, t_pHL)."
+  },
+  {
+    "title": "Fan-out limits and capacitive loading on gate outputs",
+    "topic": "Gates",
+    "body": "Driving more gate inputs increases load capacitance (and DC current on older logic families), slowing edge rates and increasing propagation delay."
+  },
+  {
+    "title": "Noise margins: V_IH, V_IL, V_OH, and V_OL",
+    "topic": "Gates",
+    "body": "High noise margin is V_OH - V_IH and low noise margin is V_IL - V_OL. Larger margins mean the gate tolerates more ground bounce or crosstalk without misreading logic levels."
+  },
+  {
+    "title": "Schmitt trigger inputs for noisy or slow edges",
+    "topic": "Gates",
+    "body": "Hysteresis gives a higher rising threshold (V_T+) than falling threshold (V_T-), preventing rapid chattering when a noisy signal crosses a single threshold."
+  },
+  {
+    "title": "Boolean algebra proof style: algebraic vs truth table",
+    "topic": "Boolean",
+    "body": "Truth tables prove equivalence exhaustively for small variable counts, while algebraic manipulation scales better and reveals structural cancellations."
+  },
+  {
+    "title": "Proving (A + B)(A' + C)(B + C) = (A + B)(A' + C) algebraically",
+    "topic": "Boolean",
+    "body": "Expand (A + B)(A' + C) = AA' + AC + A'B + BC = AC + A'B + BC. By consensus, BC is redundant, leaving AC + A'B = (A + B)(A' + C)."
+  },
+  {
+    "title": "Simplifying AB + A'C + B'C' + A'B'C",
+    "topic": "Boolean",
+    "body": "Notice A'B'C' + A'B'C = A'B'(C' + C) = A'B'. Combining with A'C and AB simplifies the expression cleanly."
+  },
+  {
+    "title": "Why parentheses matter in mixed AND/OR expressions",
+    "topic": "Boolean",
+    "body": "A + B·C means A + (B·C), whereas (A + B)·C applies C to the whole sum. Always parenthesize clearly when mixing operators."
+  },
+  {
+    "title": "Canonical SOP vs minimal SOP: what's the difference?",
+    "topic": "Boolean",
+    "body": "Canonical SOP has every minterm containing all variables (unminimized, unique), whereas minimal SOP reduces product terms and literals (minimal gates, not always unique)."
+  },
+  {
+    "title": "Canonical POS vs minimal POS: what's the difference?",
+    "topic": "Boolean",
+    "body": "Canonical POS multiplies every maxterm containing all variables; minimal POS reduces sum terms and literals to cut hardware cost."
+  },
+  {
+    "title": "When two different minimal SOPs both exist for one function",
+    "topic": "K-Map",
+    "body": "If there are multiple ways to cover non-essential prime implicants with the same cost, two distinct minimal SOP expressions can both be valid and optimal."
+  },
+  {
+    "title": "XOR with 1 acts as a programmable inverter",
+    "topic": "Boolean",
+    "body": "Since X ⊕ 0 = X and X ⊕ 1 = X', one input of an XOR gate can act as a control bit that either passes X unchanged or inverts it."
+  },
+  {
+    "title": "AND with 0 forces 0; OR with 1 forces 1 (gating signals)",
+    "topic": "Boolean",
+    "body": "Using X·EN gates a signal with an active-high enable EN, while X + DIS blocks a signal by forcing it high when DIS is asserted."
+  },
+  {
+    "title": "Two's complement subtraction using an adder and inverters",
+    "topic": "Boolean",
+    "body": "A - B = A + (~B) + 1: invert all bits of B and set the initial carry-in Cin = 1 on a ripple or CLA adder."
+  },
+  {
+    "title": "Overflow detection in two's complement addition",
+    "topic": "Boolean",
+    "body": "Signed overflow occurs when adding two numbers of the same sign produces a result of the opposite sign—equivalently C_{n} ⊕ C_{n-1} for the top two carry bits."
+  },
+  {
+    "title": "Half-adder vs full-adder building blocks in arithmetic",
+    "topic": "Boolean",
+    "body": "A full adder can be built from two half adders and an OR gate: first half adder computes A ⊕ B and AB, second adds Cin to get Sum and a second carry."
+  },
+  {
+    "title": "Wallace tree vs array multiplier partial products",
+    "topic": "Boolean",
+    "body": "Partial products are formed with AND gates (a_i · b_j), then summed using half/full adders; Wallace trees reduce rows in parallel rather than a long chain."
+  },
+  {
+    "title": "Booth encoding reducing partial products in signed multiplication",
+    "topic": "Boolean",
+    "body": "Radix-4 Booth recoding groups bits overlapping by one to select multiples like 0, ±1X, ±2X, cutting the number of partial product rows roughly in half."
+  },
+  {
+    "title": "LED active-high vs active-low sink/source wiring",
+    "topic": "Gates",
+    "body": "Sinking current into a gate output (LED between VCC/resistor and output) is common when NMOS pull-down is stronger than PMOS pull-up."
+  },
+  {
+    "title": "Debouncing mechanical switches with SR logic vs software",
+    "topic": "Gates",
+    "body": "A cross-coupled NAND/NOR SR latch with a SPDT break-before-make switch cleans bounce immediately in hardware; SPST switches typically use RC + Schmitt or timer filtering."
+  },
+  {
+    "title": "SR latch invalid state (1,1 on NAND or 0,0 on NOR)",
+    "topic": "Gates",
+    "body": "Asserting both S and R simultaneously on a basic SR latch forces both outputs to the same value—violating Q = Q'—and can race when released together."
+  },
+  {
+    "title": "Combinational loops: why feedback without registers is tricky",
+    "topic": "Hazards",
+    "body": "Unclocked combinational feedback loops (like an odd number of inverters) can oscillate or become metastable instead of settling to a clean Boolean value."
+  },
+  {
+    "title": "Boolean algebra axioms (Huntington postulates) at a glance",
+    "topic": "Boolean",
+    "body": "Closure, commutativity, associativity, distributivity, identity elements (0 and 1), and complementation form the core axioms of Boolean algebra."
+  },
+  {
+    "title": "Why Boolean algebra doesn't have subtraction or division",
+    "topic": "Boolean",
+    "body": "Boolean operations are OR (+) and AND (·) with unary complement ('); arithmetic subtraction/borrowing is built out of logic gates rather than primitive Boolean operators."
+  },
+  {
+    "title": "Evaluating nested expressions cleanly without mistakes",
+    "topic": "Boolean",
+    "body": "Substitute variable assignments inside out, track overbars carefully so you don't drop a negation mid-step, and verify tricky cases on a quick truth table."
+  },
+  {
+    "title": "Truth table row count for N Boolean variables",
+    "topic": "Boolean",
+    "body": "With N binary inputs, there are 2^N distinct input combinations and 2^(2^N) possible Boolean functions of N variables."
+  },
+  {
+    "title": "How many 2-input Boolean functions exist in total?",
+    "topic": "Boolean",
+    "body": "For N = 2, there are 2^2 = 4 input rows and 2^4 = 16 possible functions—ranging from constant 0 and 1 to AND, OR, NAND, NOR, XOR, XNOR, and single-input projections."
+  },
+  {
+    "title": "Checking if two expressions are equivalent using Shannon/truth checks",
+    "topic": "Boolean",
+    "body": "Two expressions are logically identical if and only if they evaluate to the same output for every single row of their shared truth table."
+  },
+  {
+    "title": "Factoring out common literals to reduce gate fan-in",
+    "topic": "Boolean",
+    "body": "Factoring (like AB + AC = A(B + C)) can reduce high fan-in gates and total literal count, at the cost of deeper logic levels."
+  },
+  {
+    "title": "Balancing depth vs area in multi-level logic synthesis",
+    "topic": "Boolean",
+    "body": "Sharing common subexpressions cuts gate count and area, whereas flattening or factoring critical paths can reduce logic depth and timing slack."
+  }
+]
