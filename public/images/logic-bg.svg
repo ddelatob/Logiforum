@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    
+    <filter id="soft-blur" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="2.5" />
+    </filter>
+    <filter id="heavy-blur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="6" />
+    </filter>
+
+    
+    <g id="gate-and">
+      <path d="M0,0 H22 A18,18 0 0,1 22,36 H0 Z" fill="none" stroke-width="2" />
+    </g>
+    <g id="gate-or">
+      <path d="M0,0 Q14,18 0,36 Q26,36 40,18 Q26,0 0,0 Z" fill="none" stroke-width="2" />
+    </g>
+    <g id="gate-xor">
+      <path d="M-6,0 Q8,18 -6,36" fill="none" stroke-width="2" />
+      <path d="M0,0 Q14,18 0,36 Q26,36 40,18 Q26,0 0,0 Z" fill="none" stroke-width="2" />
+    </g>
+    <g id="gate-not">
+      <polygon points="0,4 26,18 0,32" fill="none" stroke-width="2" />
+      <circle cx="31" cy="18" r="4" fill="none" stroke-width="2" />
+    </g>
+    <g id="flip-flop">
+      <rect x="0" y="0" width="44" height="60" rx="2" fill="none" stroke-width="2" />
+      <polyline points="0,42 10,48 0,54" fill="none" stroke-width="1.5" />
+      <text x="6" y="18" font-family="monospace" font-size="11" stroke="none">D</text>
+      <text x="30" y="18" font-family="monospace" font-size="11" stroke="none">Q</text>
+    </g>
+    <g id="flow-arrow">
+      <polyline points="-6,-4 0,0 -6,4" fill="none" stroke-width="1.8" />
+    </g>
+  </defs>
+
+  
+  <g filter="url(#heavy-blur)" fill="#64bfc8" opacity="0.14" font-family="monospace" font-size="18">
+    <text x="60" y="90">{ } () =&gt; &amp;&amp;</text>
+    <text x="140" y="180">if (clk &amp;&amp; rst) {</text>
+    <text x="90" y="290">return a ^ b;</text>
+    <text x="210" y="420">while (state != 0)</text>
+    <text x="70" y="560">const out = (x | y) &amp; z;</text>
+    <text x="180" y="690">fn(n) =&gt; { }</text>
+    <text x="520" y="130">0xFF &lt;&lt; 2</text>
+    <text x="640" y="340">|| !enable</text>
+    <text x="580" y="510">struct Gate { }</text>
+    <text x="720" y="660">assign q = d;</text>
+    <text x="920" y="210">[] &lt;/&gt; ;</text>
+    <text x="960" y="470">0b10110</text>
+  </g>
+
+  
+  <g filter="url(#soft-blur)" stroke="#3c6786" fill="#3c6786" opacity="0.45">
+    <path d="M0,120 H220 L260,160 H420" fill="none" stroke-width="1.8" />
+    <path d="M0,150 H180 L220,190 H420" fill="none" stroke-width="1.8" />
+    <use href="#gate-or" x="420" y="157" />
+    <path d="M460,175 H680 L720,135 H1200" fill="none" stroke-width="1.8" />
+    <use href="#flow-arrow" x="620" y="175" />
+    <use href="#flow-arrow" x="980" y="135" />
+
+    <path d="M120,580 H340 L380,540 H540" fill="none" stroke-width="1.8" />
+    <use href="#gate-and" x="540" y="522" />
+    <path d="M580,540 H860 L900,580 H1200" fill="none" stroke-width="1.8" />
+    <use href="#flow-arrow" x="760" y="540" />
+    <use href="#flow-arrow" x="1080" y="580" />
+
+    
+    <circle cx="220" cy="120" r="3.5" />
+    <circle cx="680" cy="175" r="3.5" />
+    <circle cx="340" cy="580" r="3.5" />
+    <circle cx="860" cy="540" r="3.5" />
+  </g>
+
+  
+  <g filter="url(#soft-blur)" stroke="#3c6786" fill="#3c6786" opacity="0.32">
+    
+    <path d="M40,250 H300" fill="none" stroke-width="2" />
+    <path d="M40,276 H300" fill="none" stroke-width="2" />
+    <use href="#gate-xor" x="300" y="245" />
+    <path d="M340,263 H490" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="430" y="263" />
+
+    <use href="#gate-not" x="490" y="245" />
+    <path d="M525,263 H660 L700,303 H820" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="770" y="303" />
+
+    <use href="#flip-flop" x="820" y="285" />
+    <path d="M864,303 H1200" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="1040" y="303" />
+
+    
+    <path d="M0,430 H240 L280,470 H450" fill="none" stroke-width="2" />
+    <path d="M0,496 H450" fill="none" stroke-width="2" />
+    <use href="#gate-and" x="450" y="465" />
+    <path d="M490,483 H710 L750,443 H940" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="610" y="483" />
+
+    <use href="#gate-or" x="940" y="425" />
+    <path d="M980,443 H1200" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="1110" y="443" />
+
+    
+    <path d="M180,670 H520" fill="none" stroke-width="2" />
+    <use href="#gate-xor" x="520" y="652" />
+    <path d="M560,670 H880 L920,630 H1200" fill="none" stroke-width="2" />
+    <use href="#flow-arrow" x="740" y="670" />
+    <use href="#flow-arrow" x="1060" y="630" />
+
+    
+    <circle cx="300" cy="250" r="3" />
+    <circle cx="300" cy="276" r="3" />
+    <circle cx="660" cy="263" r="3" />
+    <circle cx="450" cy="470" r="3" />
+    <circle cx="450" cy="496" r="3" />
+    <circle cx="880" cy="670" r="3" />
+  </g>
+</svg>
