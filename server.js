@@ -1,8 +1,11 @@
 import express from "express";
 import { pool, initDb } from "./db.js";
+import crypto from "node:crypto";
+import argon2 from "argon2";
+import cookieParser from "cookie-parser";
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 async function findSuperThreadById(superThreadId) {
   const id = Number(superThreadId);
@@ -24,6 +27,8 @@ async function findSuperThreadById(superThreadId) {
 app.use(express.json());
 
 app.use(express.static("public"));
+
+app.use(cookieParser());
 
 app.get("/api/subthreads", async (req, res) => {
   try {
@@ -60,7 +65,7 @@ app.get("/api/subthreads", async (req, res) => {
       [superThreadId, limit + 1, offset],
     );
 
-    const hasMore =  postResult.rows.length > limit;
+    const hasMore = postResult.rows.length > limit;
     const subThreads = postResult.rows.slice(0, limit);
 
     res.json({
@@ -74,51 +79,71 @@ app.get("/api/subthreads", async (req, res) => {
 });
 
 app.post("/api/subthreads", async (req, res) => {
-  const { superThreadId, title, topic, body } = req.body ?? {};
+  try {
+    const { superThreadId, title, topic, body } = req.body ?? {};
 
-  const parsedSuperThreadId = Number(superThreadId);
-  const cleanTitle = typeof title === "string" ? title.trim() : "";
-  const cleanTopic =
-    typeof topic === "string" && topic.trim() ? topic.trim() : null;
-  const cleanBody =
-    typeof body === "string" && body.trim() ? body.trim() : null;
+    const parsedSuperThreadId = Number(superThreadId);
+    const cleanTitle = typeof title === "string" ? title.trim() : "";
+    const cleanTopic =
+      typeof topic === "string" && topic.trim() ? topic.trim() : null;
+    const cleanBody =
+      typeof body === "string" && body.trim() ? body.trim() : null;
 
-  if (!Number.isInteger(parsedSuperThreadId) || parsedSuperThreadId <= 0) {
-    return res
-      .status(400)
-      .json({ error: "A valid superThreadId is required." });
-  }
-  if (!cleanTitle) {
-    return res.status(400).json({ error: "Title is required." });
-  }
+    if (!Number.isInteger(parsedSuperThreadId) || parsedSuperThreadId <= 0) {
+      return res
+        .status(400)
+        .json({ error: "A valid superThreadId is required." });
+    }
+    if (!cleanTitle) {
+      return res.status(400).json({ error: "Title is required." });
+    }
 
-  const superThread = await findSuperThreadById(parsedSuperThreadId);
-  if (!superThread) {
-    return res.status(404).json({ error: "Superthread not found." });
-  }
+    const superThread = await findSuperThreadById(parsedSuperThreadId);
+    if (!superThread) {
+      return res.status(404).json({ error: "Superthread not found." });
+    }
 
-  const insertResult = await pool.query(
-    `
+    const insertResult = await pool.query(
+      `
         INSERT INTO subthreads (super_thread_id, title, body, topic)
         VALUES ($1, $2, $3, $4)
-        RETURNING id, super_thread_id AS "superThreadId", title, body
+        RETURNING id, super_thread_id AS "superThreadId", title, body, topic
       `,
-    [parsedSuperThreadId, cleanTitle, cleanBody, cleanTopic],
-  );
+      [parsedSuperThreadId, cleanTitle, cleanBody, cleanTopic],
+    );
 
-  return res.status(201).json({ subThread: insertResult.rows[0] });
+    return res.status(201).json({ subThread: insertResult.rows[0] });
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: "Failed to create subthread" });
+  }
 });
 
-app.post("/api/superthreads", (req, res) => {
-  const title = req.body.title;
-  const newSuperThread = { id: Date.now(), title, subThreads: [] };
-  subThreads.unshift(newSuperThread);
-  res.status(201).json(newPost);
-});
+app.post("/api/superthreads", async (req, res) => {
+  try {
+    const cleanTitle =
+      typeof req.body?.tile === "string" ? req.body.title.trim() : "";
+    if (!cleanTitle) {
+      return res.status(400).json({ error: "Title is required." });
+    }
+    const insertResult = await pool.query(
+      `
+      INSERT INTO superthreads (title)
+      VALUES ($1)
+      RETURNING id, title
+      `,
+      [cleanTitle],
+    );
 
-// app.get("/api/superthreads", (req, res) => {
-//   res.json({ superthreads });
-// });
+    const created = insertResult.rows[0];
+    return res.status(201).json({
+      superThread: { ...created, numSubThreads: 0 },
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: "Failed to create superthread" });
+  }
+});
 
 app.get("/api/superthreads", async (req, res) => {
   try {
@@ -136,6 +161,142 @@ app.get("/api/superthreads", async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to load superthreads" });
+  }
+});
+
+app.post("/api/auth/signup", async (req, res) => {
+  try {
+    const { username, email, password } = req.body ?? {};
+    if (!username || !email || !password || password.length < 8) {
+      return res.status(400).json({ error: "Invalid registration details" });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedUsername = String(username).trim();
+    const passwordHash = await argon2.hash(String(password));
+
+    const { rows } = await pool.query(
+      `INSERT INTO users (username, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id, username, email, created_at`,
+      [normalizedUsername, normalizedEmail, passwordHash],
+    );
+
+    const user = rows[0];
+    await createSessionAndSetCookie(res, user.id);
+
+    return res.status(201).json({ user });
+  } catch (err) {
+    if (err.code === "23505") {
+      return res
+        .status(409)
+        .json({ error: "Username or email already in use" });
+    }
+    console.error("Signup error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { username, password } = req.body ?? {};
+    if (!username || !password) {
+      return res
+        .status(400)
+        .json({ error: "Identifier and password are required" });
+    }
+
+    const normalized = String(username).trim().toLowerCase();
+    const { rows } = await pool.query(
+      `SELECT id, username, email, password_hash
+       FROM users
+       WHERE LOWER(username) = $1 OR email = $1
+       LIMIT 1`,
+      [normalized],
+    );
+
+    const user = rows[0];
+    const valid = user
+      ? await argon2.verify(user.password_hash, String(password))
+      : false;
+
+    if (!user || !valid) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    await createSessionAndSetCookie(res, user.id);
+
+    return res.status(200).json({
+      user: { id: user.id, username: user.username, email: user.email },
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const isProd = process.env.NODE_ENV === "production";
+
+async function createSessionAndSetCookie(res, userId) {
+  const sid = crypto.randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+  await pool.query(
+    `INSERT INTO sessions (sid, user_id, expires_at)
+     VALUES ($1, $2, $3)`,
+    [sid, userId, expiresAt],
+  );
+
+  res.cookie("sid", sid, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProd,
+    maxAge: SESSION_TTL_MS,
+    path: "/",
+  });
+}
+
+app.get("/api/auth/me", async (req, res) => {
+  try {
+    const sid = req.cookies?.sid;
+
+    if (!sid) {
+      return res.json({ user: null });
+    }
+
+    const { rows } = await pool.query(
+      `SELECT u.id, u.username, u.email
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.sid = $1 AND s.expires_at > NOW()
+       LIMIT 1`,
+      [sid],
+    );
+
+    return res.json({ user: rows[0] ?? null });
+  } catch (err) {
+    console.error("Session lookup error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+app.post("/api/auth/logout", async (req, res) => {
+  try {
+    const sid = req.cookies?.sid;
+    if (sid) {
+      await pool.query(`DELETE FROM sessions WHERE sid = $1`, [sid]);
+    }
+    res.clearCookie("sid", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isProd,
+      path: "/",
+    });
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error("Logout error:", err);
+    return res.status(500).json({ error: "Internal server error" });
   }
 });
 

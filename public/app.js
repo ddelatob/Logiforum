@@ -398,6 +398,7 @@ document.getElementById("posts-container").addEventListener("scroll", () => {
   });
 });
 
+
 configSuperThreadPicker();
 //configPagination();
 configSuperThreadList();
@@ -406,3 +407,4 @@ configNewButton();
 loadSuperThreads();
 configCreatePost();
 configPostExpand();
+renderAuthUI();
