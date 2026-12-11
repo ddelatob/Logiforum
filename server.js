@@ -3,7 +3,12 @@ import { pool, initDb } from "./db.js";
 import crypto from "node:crypto";
 import argon2 from "argon2";
 import cookieParser from "cookie-parser";
+import path from "path";
+import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -122,7 +127,7 @@ app.post("/api/subthreads", async (req, res) => {
 app.post("/api/superthreads", async (req, res) => {
   try {
     const cleanTitle =
-      typeof req.body?.tile === "string" ? req.body.title.trim() : "";
+      typeof req.body?.title === "string" ? req.body.title.trim() : "";
     if (!cleanTitle) {
       return res.status(400).json({ error: "Title is required." });
     }
@@ -299,6 +304,57 @@ app.post("/api/auth/logout", async (req, res) => {
     return res.status(500).json({ error: "Internal server error" });
   }
 });
+
+const AVATAR_FILENAME_REGEX = /^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/i;
+const AVATARS_DIR = path.resolve(__dirname, "storage", "avatars");
+
+app.get("/api/avatars/:filename", (req, res, next) => {
+  const { filename } = req.params;
+
+  if (filename.length > 100 || !AVATAR_FILENAME_REGEX.test(filename)) {
+    return res.status(400).json({ error: "Invalid avatar filename" });
+  }
+
+  const filePath = path.join(AVATARS_DIR, filename);
+
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
+  res.sendFile(filePath, (err) => {
+    if (!err) return;
+
+    if (err.code === "ENOENT") {
+      return res.status(404).end();
+    }
+
+    return next(err);
+  });
+});
+
+function errorHandler(err, req, res, next) {
+  console.error(`[${req.method} ${req.originalUrl}]`, err);
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const statusCode = Number.isInteger(err.statusCode) ? err.statusCode : 500;
+
+  const isProd = process.env.NODE_ENV === "production";
+  const clientMessage =
+    statusCode < 500 && err.expose
+      ? err.message
+      : isProd
+        ? "Internal server error"
+        : err.message || "Internal server error";
+
+  if (req.originalUrl.startsWith("/api/")) {
+    return res.status(statusCode).json({ error: clientMessage });
+  }
+
+  return res.status(statusCode).send(clientMessage);
+}
+
+app.use(errorHandler);
 
 await initDb();
 app.listen(PORT, () => {

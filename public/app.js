@@ -407,4 +407,3 @@ configNewButton();
 loadSuperThreads();
 configCreatePost();
 configPostExpand();
-renderAuthUI();
