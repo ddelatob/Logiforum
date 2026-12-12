@@ -24,10 +24,49 @@
 
           <div class="cta-group" id="user-controls" hidden>
             <a href="/forum.html" class="btn primary">Enter Forum</a>
-            <span id="profile-username" class="profile-badge"></span>
-            <button id="logout-btn" type="button" class="btn secondary">
-              Log Out
-            </button>
+            <div class="profile-menu" data-profile-menu hidden>
+              <button
+                type="button"
+                class="profile-trigger"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="profile-dropdown"
+              >
+                <span
+                  class="profile-avatar-fallback"
+                  data-profile-initial
+                ></span>
+                <img alt="" class="profile-avatar" data-profile-avatar hidden />
+                <span class="profile-username" data-profile-username></span>
+                <svg
+                  class="profile-chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 6l4 4 4-4"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+
+              <div
+                id="profile-dropdown"
+                class="profile-dropdown"
+                role="menu"
+                hidden
+              >
+                <a href="/settings" class="dropdown-item" role="menuitem"
+                  >Settings</a
+                >
+              </div>
+            </div>
           </div>
         </div>
 

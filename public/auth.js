@@ -79,12 +79,12 @@ if (window.location.hash === "#auth") {
 function renderAuthUI(user) {
   const guestControls = document.getElementById("guest-controls");
   const profileControls = document.getElementById("user-controls");
-  const profileLabel = document.getElementById("profile-username");
+  const profileLabel = document.querySelector(".profile-username");
 
   if (user) {
     guestControls.hidden = true;
     profileControls.hidden = false;
-    profileLabel.textContent = user.username; // safe text insertion, not innerHTML
+    profileLabel.textContent = user.username;
   } else {
     guestControls.hidden = false;
     profileControls.hidden = true;
@@ -101,6 +101,7 @@ async function initAuth() {
     }
     const { user } = await res.json();
     renderAuthUI(user);
+    initProfileDropdown(user);
   } catch {
     renderAuthUI(null);
   }
@@ -148,4 +149,53 @@ logoutBtn?.addEventListener("click", async () => {
   });
   renderAuthUI(null);
 });
+
+function initProfileDropdown(user) {
+  const menuWrapper = document.querySelector("[data-profile-menu]");
+  if (!menuWrapper || !user) return;
+
+  const trigger = menuWrapper.querySelector(".profile-trigger");
+  const dropdown = menuWrapper.querySelector("#profile-dropdown");
+  const usernameEl = menuWrapper.querySelector("[data-profile-username]");
+  const avatarEl = menuWrapper.querySelector("[data-profile-avatar]");
+  const initialEl = menuWrapper.querySelector("[data-profile-initial]");
+
+  usernameEl.textContent = user.username;
+  if (initialEl) {
+    initialEl.textContent = user.username.charAt(0).toUpperCase();
+  }
+  if (avatarEl && user.avatarFilename) {
+    avatarEl.src = `/api/avatars/${encodeURIComponent(user.avatarFilename)}`;
+    avatarEl.hidden = false;
+    if (initialEl) initialEl.hidden = true;
+  }
+
+  menuWrapper.hidden = false;
+
+  function setOpen(open) {
+    dropdown.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isOpen = !dropdown.hidden;
+    setOpen(!isOpen);
+  });
+
+  // Close when clicking outside the dropdown
+  document.addEventListener("click", (event) => {
+    if (!menuWrapper.contains(event.target)) {
+      setOpen(false);
+    }
+  });
+
+  // Close on Escape
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !dropdown.hidden) {
+      setOpen(false);
+      trigger.focus();
+    }
+  });
+}
 initAuth();

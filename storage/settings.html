@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profile Settings • logiforum</title>
+    <link rel="stylesheet" href="/settings.css" />
+  </head>
+  <body>
+    <main class="settings-shell">
+      <header class="top-bar">
+        <div class="brand-group">
+          <a href="/" class="brand-logo">logiforum</a>
+          <span class="badge">Profile Settings</span>
+        </div>
+        <nav class="top-actions">
+          <a href="/forum.html" class="btn secondary">Back to Forum</a>
+          <button type="button" id="logout-btn" class="btn ghost">Log out</button>
+        </nav>
+      </header>
+
+      <section class="settings-card" aria-labelledby="settings-heading">
+        <div class="card-header">
+          <h1 id="settings-heading">Account &amp; Profile</h1>
+          <p class="subtitle">
+            Manage your public identity, avatar, and account details.
+          </p>
+        </div>
+
+        <div id="status-banner" class="status-banner" role="status" hidden></div>
+
+        <form id="avatar-form" class="settings-section" enctype="multipart/form-data">
+          <h2 class="section-title">Avatar</h2>
+          <div class="avatar-row">
+            <div class="avatar-preview-wrap">
+              <span id="avatar-initial" class="avatar-fallback">?</span>
+              <img
+                id="avatar-preview"
+                class="avatar-img"
+                alt="Your profile avatar"
+                hidden
+              />
+            </div>
+
+            <div class="avatar-controls">
+              <label for="avatar-input" class="btn secondary file-label">
+                Choose Image
+              </label>
+              <input
+                id="avatar-input"
+                name="avatar"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+              />
+              <button
+                type="submit"
+                id="upload-avatar-btn"
+                class="btn primary"
+                disabled
+              >
+                Upload Avatar
+              </button>
+              <p class="field-hint">PNG, JPG, or WebP. Max 2 MB.</p>
+            </div>
+          </div>
+        </form>
+
+        <hr class="divider" />
+
+        <!-- Profile Details Section -->
+        <form id="profile-form" class="settings-section" novalidate>
+          <h2 class="section-title">Profile Details</h2>
+
+          <div class="field-group">
+            <label for="username-input" class="field-label">Username</label>
+            <input
+              id="username-input"
+              name="username"
+              type="text"
+              class="text-input"
+              minlength="3"
+              maxlength="32"
+              required
+            />
+          </div>
+
+          <div class="field-group">
+            <label for="email-input" class="field-label">Email</label>
+            <input
+              id="email-input"
+              name="email"
+              type="email"
+              class="text-input"
+              required
+            />
+          </div>
+
+          <div class="form-footer">
+            <button type="submit" id="save-profile-btn" class="btn primary">
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="/settings.js"></script>
+  </body>
+</html>

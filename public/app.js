@@ -399,8 +399,8 @@ document.getElementById("posts-container").addEventListener("scroll", () => {
 });
 
 
+
 configSuperThreadPicker();
-//configPagination();
 configSuperThreadList();
 configCancelButton();
 configNewButton();

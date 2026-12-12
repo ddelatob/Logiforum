@@ -31,7 +31,7 @@ async function findSuperThreadById(superThreadId) {
 
 app.use(express.json());
 
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 
 app.use(cookieParser());
 
@@ -79,7 +79,7 @@ app.get("/api/subthreads", async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ eror: "Failed to load subthreads" });
+    res.status(500).json({ error: "Failed to load subthreads" });
   }
 });
 
@@ -338,8 +338,6 @@ function errorHandler(err, req, res, next) {
   }
 
   const statusCode = Number.isInteger(err.statusCode) ? err.statusCode : 500;
-
-  const isProd = process.env.NODE_ENV === "production";
   const clientMessage =
     statusCode < 500 && err.expose
       ? err.message
@@ -353,6 +351,10 @@ function errorHandler(err, req, res, next) {
 
   return res.status(statusCode).send(clientMessage);
 }
+
+app.get("/settings", (req, res) => {
+  res.sendFile(path.join(__dirname, "storage", "settings.html"));
+});
 
 app.use(errorHandler);
 
