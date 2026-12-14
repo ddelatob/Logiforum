@@ -280,3 +280,57 @@ body {
   color: var(--text-primary);
   background: rgba(255, 255, 255, 0.06);
 }
+
+.settings-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.btn-cancel,
+.btn-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 1.15rem;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.925rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.btn-cancel {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--text-muted, #9aa6b8);
+}
+
+.btn-cancel:hover,
+.btn-cancel:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: var(--text, #e6edf7);
+  outline: none;
+}
+
+.btn-save {
+  border: 1px solid transparent;
+  background: var(--accent, #3b82f6);
+  color: #fff;
+}
+
+.btn-save:hover,
+.btn-save:focus-visible {
+  background: var(--accent-hover, #2563eb);
+  outline: none;
+}

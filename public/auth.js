@@ -140,6 +140,7 @@ authForm?.addEventListener("submit", async (e) => {
   authForm.reset();
   closeAuth();
   renderAuthUI(data.user);
+  initProfileDropdown(data.user);
 });
 
 logoutBtn?.addEventListener("click", async () => {
@@ -149,6 +150,8 @@ logoutBtn?.addEventListener("click", async () => {
   });
   renderAuthUI(null);
 });
+
+let dropdownListenersBound = false;
 
 function initProfileDropdown(user) {
   const menuWrapper = document.querySelector("[data-profile-menu]");
@@ -161,16 +164,25 @@ function initProfileDropdown(user) {
   const initialEl = menuWrapper.querySelector("[data-profile-initial]");
 
   usernameEl.textContent = user.username;
+
   if (initialEl) {
     initialEl.textContent = user.username.charAt(0).toUpperCase();
   }
+
   if (avatarEl && user.avatarFilename) {
     avatarEl.src = `/api/avatars/${encodeURIComponent(user.avatarFilename)}`;
     avatarEl.hidden = false;
     if (initialEl) initialEl.hidden = true;
+  } else if (avatarEl) {
+    avatarEl.removeAttribute("src");
+    avatarEl.hidden = true;
+    if (initialEl) initialEl.hidden = false;
   }
 
   menuWrapper.hidden = false;
+
+  if (dropdownListenersBound) return;
+  dropdownListenersBound = true;
 
   function setOpen(open) {
     dropdown.hidden = !open;
@@ -183,14 +195,12 @@ function initProfileDropdown(user) {
     setOpen(!isOpen);
   });
 
-  // Close when clicking outside the dropdown
   document.addEventListener("click", (event) => {
     if (!menuWrapper.contains(event.target)) {
       setOpen(false);
     }
   });
 
-  // Close on Escape
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !dropdown.hidden) {
       setOpen(false);
