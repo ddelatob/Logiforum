@@ -31,8 +31,29 @@ async function findSuperThreadById(superThreadId) {
 
   return superThread.rows[0] ?? null;
 }
+app.use((req, res, next) => {
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "connect-src 'self'",
+      "img-src 'self' data: blob:",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+    ].join("; "),
+  );
+  next();
+});
 
 app.use(express.json());
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "html", "index.html"));
+});
+
+app.get("/forum.html", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "html", "forum.html"));
+});
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -553,6 +574,194 @@ app.post(
       if (req.file?.path) {
         fs.promises.unlink(req.file.path).catch(() => {});
       }
+      return next(err);
+    }
+  },
+);
+app.get("/api/subthreads/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid subthread ID" });
+    }
+
+    const {
+      rows: [subThread],
+    } = await pool.query(
+      `SELECT
+         id,
+         super_thread_id AS "superThreadId",
+         user_id AS "userId",
+         title,
+         body,
+         author,
+         topic
+       FROM subthreads
+       WHERE id = $1`,
+      [id],
+    );
+
+    if (!subThread) {
+      return res.status(404).json({ error: "Subthread not found" });
+    }
+
+    const sessionUser = await getOptionalSessionUser(req);
+    const isOwner =
+      sessionUser !== null &&
+      subThread.userId !== null &&
+      Number(subThread.userId) === Number(sessionUser.id);
+
+    return res.json({
+      subThread: {
+        ...subThread,
+        isOwner,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get("/api/subthreads/:id/comments", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid subthread ID" });
+    }
+
+    const { rows: comments } = await pool.query(
+      `SELECT
+        c.id,
+        c.subthread_id AS "subthreadId",
+        COALESCE(u.username, 'Anonymous') AS author,
+        c.body,
+        c.created_at AS "createdAt"
+      FROM comments c
+      LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.subthread_id = $1
+      ORDER BY c.id ASC`,
+      [id],
+    );
+
+    return res.json({ comments });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+async function getOptionalSessionUser(req) {
+  const sid = req.cookies?.sid;
+  if (!sid) return null;
+
+  const { rows } = await pool.query(
+    `SELECT u.id, u.username
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.sid = $1 AND s.expires_at > NOW()
+     LIMIT 1`,
+    [sid],
+  );
+
+  return rows[0] ?? null;
+}
+
+app.post(
+  "/api/subthreads/:id/comments",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const subthreadId = Number(req.params.id);
+      if (!Number.isInteger(subthreadId) || subthreadId <= 0) {
+        return res.status(400).json({ error: "Invalid subthread ID" });
+      }
+
+      const body =
+        typeof req.body?.body === "string" ? req.body.body.trim() : "";
+      if (!body) {
+        return res.status(400).json({ error: "Comment body is required" });
+      }
+
+      const { rowCount: threadExists } = await pool.query(
+        "SELECT 1 FROM subthreads WHERE id = $1",
+        [subthreadId],
+      );
+      if (threadExists === 0) {
+        return res.status(404).json({ error: "Subthread not found" });
+      }
+
+      const userId = req.user.id;
+
+      const { rows } = await pool.query(
+        `
+        WITH inserted AS (
+          INSERT INTO comments (subthread_id, user_id, body)
+          VALUES ($1, $2, $3)
+          RETURNING id, subthread_id, user_id, body, created_at
+        )
+        SELECT
+          i.id,
+          i.subthread_id AS "subthreadId",
+          COALESCE(u.username, 'Anonymous') AS author,
+          i.body,
+          i.created_at AS "createdAt"
+        FROM inserted i
+        LEFT JOIN users u ON u.id = i.user_id
+        `,
+        [subthreadId, userId, body],
+      );
+
+      return res.status(201).json({ comment: rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+app.delete(
+  "/api/subthreads/:id/comments/:commentId",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const subthreadId = Number(req.params.id);
+      const commentId = Number(req.params.commentId);
+
+      if (
+        !Number.isInteger(subthreadId) ||
+        subthreadId <= 0 ||
+        !Number.isInteger(commentId) ||
+        commentId <= 0
+      ) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+
+      const { rows } = await pool.query(
+        `
+        SELECT c.id, c.subthread_id, s.user_id AS "ownerId"
+        FROM comments c
+        JOIN subthreads s ON s.id = c.subthread_id
+        WHERE c.id = $1 AND c.subthread_id = $2
+        `,
+        [commentId, subthreadId],
+      );
+
+      const target = rows[0];
+      if (!target) {
+        return res.status(404).json({ error: "Comment not found" });
+      }
+
+      if (target.ownerId !== req.user.id) {
+        return res
+          .status(403)
+          .json({ error: "Only the subthread owner can delete comments" });
+      }
+
+      await pool.query(
+        "DELETE FROM comments WHERE id = $1 AND subthread_id = $2",
+        [commentId, subthreadId],
+      );
+
+      return res.status(200).json({ deletedId: commentId });
+    } catch (err) {
       return next(err);
     }
   },

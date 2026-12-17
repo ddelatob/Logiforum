@@ -44,11 +44,14 @@ function configPostExpand() {
     const postEl = event.target.closest(".posts");
     if (!postEl || !container.contains(postEl)) return;
 
+    // Ignore clicks on interactive controls if any are added inside a card later
+    if (event.target.closest("a, button, input, textarea, select")) return;
+
     const postId = Number(postEl.dataset.postId);
-    const post = feedState.loadedPosts.find((p) => Number(p.id) === postId);
-    if (!post) return;
-    post.expanded = !post.expanded;
-    renderVisibleWindow();
+    if (!Number.isInteger(postId) || postId <= 0) return;
+
+    const url = `/html/subthread.html?id=${encodeURIComponent(postId)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   });
 }
 
@@ -358,23 +361,18 @@ function renderVisibleWindow() {
   const slice = feedState.loadedPosts.slice(bufferedStart, bufferedEnd);
   container.innerHTML = `
     <div style="height:${topSpacer}px; flex-shrink:0;"></div>
-    ${slice
-      .map(
-        (post) => `
+${slice
+  .map(
+    (post) => `
           <article class="posts" data-post-id="${escapeHtml(post.id)}">
             <div class="post-header">
               <h2>${escapeHtml(post.title)}</h2>
               ${post.topic ? `<span class="post-topic">${escapeHtml(post.topic)}</span>` : ""}
             </div>
-            <div class="post-details" ${post.expanded ? "" : "hidden"}>
-              <p class="post-body">${escapeHtml(post.body || "No body text.")}</p>
-              ${post.author ? `<span class="post-meta">Posted by ${escapeHtml(post.author)}</span>` : ""}
-              
-            </div>
           </article>
         `,
-      )
-      .join("")}
+  )
+  .join("")}
     <div style="height:${bottomSpacer}px; flex-shrink:0;"></div>
   `;
 
@@ -397,8 +395,6 @@ document.getElementById("posts-container").addEventListener("scroll", () => {
     scrollScheduled = false;
   });
 });
-
-
 
 configSuperThreadPicker();
 configSuperThreadList();

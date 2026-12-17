@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Subthread — logiforum</title>
+    <link rel="stylesheet" href="/css/subthread.css" />
+    <link rel="icon" type="image/png" href="/images/favicon.png" />
+  </head>
+  <body>
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <a href="/html/forum.html" class="back-link">← Back to Forum</a>
+        <a href="/" class="brand-link">logiforum</a>
+      </div>
+    </header>
+
+    <main class="subthread-page">
+      <div id="status-banner" class="status-banner" hidden></div>
+
+      <!-- Main Post Card -->
+      <article class="post-card" id="post-card">
+        <div class="post-meta-row">
+          <span class="topic-badge" id="subthread-topic" hidden></span>
+          <span class="post-author" id="subthread-author">Posted by —</span>
+          <span class="meta-dot">•</span>
+          <time class="post-time" id="subthread-date"></time>
+        </div>
+
+        <h1 class="post-title" id="subthread-title">Loading subthread...</h1>
+        <div class="post-body" id="subthread-body"></div>
+
+        <div class="post-footer">
+          <span class="comment-count-pill" id="comment-count">0 Comments</span>
+        </div>
+      </article>
+
+      <!-- Reddit-Style Comment Section -->
+      <section class="comments-section" aria-label="Comments">
+        <form class="comment-composer" id="comment-form">
+          <label for="comment-input" class="composer-label">
+            Add a comment
+          </label>
+          <textarea
+            id="comment-input"
+            rows="4"
+            placeholder="Share your thoughts, circuit analysis, or feedback..."
+            required
+          ></textarea>
+          <div class="composer-actions">
+            <span class="composer-hint" id="composer-status"></span>
+            <button type="submit" class="btn-primary" id="comment-submit-btn">
+              Comment
+            </button>
+          </div>
+        </form>
+
+        <div class="comments-header">
+          <h2>Discussion</h2>
+        </div>
+
+        <div class="comments-list" id="comments-list"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/js/subthread.js"></script>
+  </body>
+</html>

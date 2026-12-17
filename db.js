@@ -39,5 +39,8 @@ export async function initDb() {
           expires_at TIMESTAMPTZ NOT NULL
         );
 
+        ALTER TABLE subthreads
+          ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+
         `);
 }
