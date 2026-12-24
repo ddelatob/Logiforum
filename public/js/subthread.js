@@ -32,6 +32,7 @@ let currentComments = [];
 let threadDeleteBtn = null;
 let replyingToCommentId = null;
 let superthreadsCatalog = [];
+let currentUserIsAdmin = false;
 
 const feedState = {
   superThreadId: superthreadParam || "all", // Sidebar selection (default scope)
@@ -372,6 +373,7 @@ function syncBackLink() {
 
 function renderSubthread(subthread) {
   currentSubthread = subthread;
+  currentUserIsAdmin = Boolean(subthread.isAdmin);
   document.title = `${subthread.title || "Subthread"} — logiforum`;
 
   if (titleEl) titleEl.textContent = subthread.title || "Untitled";
@@ -405,7 +407,7 @@ function renderSubthread(subthread) {
       threadDeleteBtn.addEventListener("click", handleDeleteThread);
       postFooterEl.appendChild(threadDeleteBtn);
     }
-    threadDeleteBtn.hidden = !subthread.isOwner;
+    threadDeleteBtn.hidden = !(subthread.isOwner || currentUserIsAdmin);
   }
 }
 
@@ -523,7 +525,7 @@ function createCommentNode(comment, childrenByParentId, threadAuthor) {
   });
   actions.appendChild(replyButton);
 
-  if (comment.canDelete) {
+  if (comment.canDelete || currentUserIsAdmin) {
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "comment-delete-btn";
@@ -598,11 +600,21 @@ async function handleDeleteThread() {
   if (!threadDeleteBtn || !Number.isInteger(subthreadId) || subthreadId <= 0) {
     return;
   }
+  if (
+    currentUserIsAdmin &&
+    !window.confirm(
+      "Delete this subthread and all of its comments and replies?",
+    )
+  ) {
+    return;
+  }
   threadDeleteBtn.disabled = true;
 
   try {
     const res = await fetch(
-      `/api/subthreads/${encodeURIComponent(subthreadId)}`,
+      currentUserIsAdmin
+        ? `/api/admin/resources/subthreads/${encodeURIComponent(subthreadId)}`
+        : `/api/subthreads/${encodeURIComponent(subthreadId)}`,
       {
         method: "DELETE",
         credentials: "same-origin",
@@ -628,11 +640,21 @@ async function handleDeleteThread() {
 
 async function handleDeleteComment(commentId, button) {
   if (!Number.isInteger(subthreadId) || subthreadId <= 0) return;
+  if (
+    currentUserIsAdmin &&
+    !window.confirm(
+      "Delete this comment and all nested replies?",
+    )
+  ) {
+    return;
+  }
   if (button) button.disabled = true;
 
   try {
     const res = await fetch(
-      `/api/subthreads/${encodeURIComponent(subthreadId)}/comments/${encodeURIComponent(commentId)}`,
+      currentUserIsAdmin
+        ? `/api/admin/resources/comments/${encodeURIComponent(commentId)}`
+        : `/api/subthreads/${encodeURIComponent(subthreadId)}/comments/${encodeURIComponent(commentId)}`,
       {
         method: "DELETE",
         credentials: "same-origin",
@@ -766,6 +788,7 @@ async function loadComments() {
   if (!res.ok) {
     throw new Error(data.error || "Failed to load comments");
   }
+  currentUserIsAdmin ||= Boolean(data.isAdmin);
   renderComments(data.comments ?? []);
 }
 

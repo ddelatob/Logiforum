@@ -149,7 +149,12 @@ app.get("/api/subthreads", async (req, res, next) => {
       paginationParams,
     );
 
-    return res.json({ subthreads: rows, query: rawQuery });
+    const sessionUser = await getOptionalSessionUser(req);
+    return res.json({
+      subthreads: rows,
+      query: rawQuery,
+      isAdmin: Boolean(sessionUser?.is_admin),
+    });
   } catch (err) {
     return next(err);
   }
@@ -279,7 +284,10 @@ app.get("/api/superthreads", async (req, res, next) => {
       [currentUserId],
     );
 
-    return res.json({ superthreads: rows });
+    return res.json({
+      superthreads: rows,
+      isAdmin: Boolean(sessionUser?.is_admin),
+    });
   } catch (err) {
     return next(err);
   }
@@ -775,6 +783,49 @@ async function writeAdminAudit(client, req, action, entityType, entityId, detail
   );
 }
 
+const ADMIN_LIST_PAGE_SIZE = 25;
+
+function getAdminListParams(req, res) {
+  const rawPage = req.query.page;
+  const page = rawPage === undefined ? 1 : Number(rawPage);
+  const rawQuery = req.query.q === undefined ? "" : req.query.q;
+  if (
+    (rawPage !== undefined && typeof rawPage !== "string") ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > 1000000 ||
+    typeof rawQuery !== "string" ||
+    rawQuery.length > 100
+  ) {
+    res.status(400).json({ error: "Invalid page or search query." });
+    return null;
+  }
+
+  const query = rawQuery.trim();
+  return {
+    page,
+    query,
+    limit: ADMIN_LIST_PAGE_SIZE,
+    offset: (page - 1) * ADMIN_LIST_PAGE_SIZE,
+    pattern: query ? `%${escapeLikePattern(query)}%` : null,
+    userPattern: query
+      ? `${escapeLikePattern(query.toLowerCase())}%`
+      : null,
+  };
+}
+
+function formatAdminPage(rows, totalItems, page) {
+  const totalPages = Math.ceil(totalItems / ADMIN_LIST_PAGE_SIZE);
+  const safePage = Math.min(page, Math.max(totalPages, 1));
+  return {
+    items: rows,
+    page: safePage,
+    pageSize: ADMIN_LIST_PAGE_SIZE,
+    totalItems,
+    totalPages,
+  };
+}
+
 function requireCapability(permission, lockKey) {
   return async (req, res, next) => {
     try {
@@ -1052,66 +1103,159 @@ app.post("/api/profile/password", requireAuth, async (req, res, next) => {
 
 app.get("/api/admin/state", requireAuth, requireAdmin, async (_req, res, next) => {
   try {
-    const [users, superthreads, subthreads, comments, locks, signupBlocks, audit] =
-      await Promise.all([
-        pool.query(
-          `SELECT id, username, email, is_admin, can_create_superthreads,
-                  can_create_subthreads, can_comment, is_suspended, created_at
-           FROM users
-           ORDER BY created_at DESC, id DESC`,
-        ),
-        pool.query(
-          `SELECT st.id, st.title, st.user_id, u.username AS author,
-                  st.is_locked, st.created_at
-           FROM superthreads st
-           LEFT JOIN users u ON u.id = st.user_id
-           ORDER BY st.created_at DESC, st.id DESC`,
-        ),
-        pool.query(
-          `SELECT sub.id, sub.super_thread_id, sub.title, sub.user_id,
-                  u.username AS author, sub.is_locked, sub.created_at
-           FROM subthreads sub
-           LEFT JOIN users u ON u.id = sub.user_id
-           ORDER BY sub.created_at DESC, sub.id DESC`,
-        ),
-        pool.query(
-          `SELECT c.id, c.subthread_id, c.parent_comment_id,
-                  LEFT(c.body, 2000) AS body,
-                  LENGTH(c.body) > 2000 AS "bodyTruncated",
-                  c.user_id,
-                  u.username AS author, c.is_locked, c.created_at
-           FROM comments c
-           LEFT JOIN users u ON u.id = c.user_id
-           ORDER BY c.created_at DESC, c.id DESC
-           LIMIT 500`,
-        ),
-        pool.query(
-          "SELECT lock_key, is_locked, updated_at FROM site_locks ORDER BY lock_key",
-        ),
-        pool.query(
-          `SELECT id, identifier_type, normalized_identifier, reason, created_at
-           FROM signup_blocks
-           ORDER BY created_at DESC, id DESC`,
-        ),
-        pool.query(
-          `SELECT log.id, log.action, log.entity_type, log.entity_id,
-                  log.details, log.created_at, u.username AS actor
-           FROM admin_audit_log log
-           LEFT JOIN users u ON u.id = log.actor_user_id
-           ORDER BY log.created_at DESC, log.id DESC
-           LIMIT 100`,
-        ),
-      ]);
+    const [superthreads, subthreads, comments, locks] = await Promise.all([
+      pool.query(
+        `SELECT st.id, st.title, st.user_id, u.username AS author,
+                st.is_locked, st.created_at
+         FROM superthreads st
+         LEFT JOIN users u ON u.id = st.user_id
+         ORDER BY st.created_at DESC, st.id DESC`,
+      ),
+      pool.query(
+        `SELECT sub.id, sub.super_thread_id, sub.title, sub.user_id,
+                u.username AS author, sub.is_locked, sub.created_at
+         FROM subthreads sub
+         LEFT JOIN users u ON u.id = sub.user_id
+         ORDER BY sub.created_at DESC, sub.id DESC`,
+      ),
+      pool.query(
+        `SELECT c.id, c.subthread_id, c.parent_comment_id,
+                LEFT(c.body, 2000) AS body,
+                LENGTH(c.body) > 2000 AS "bodyTruncated",
+                c.user_id,
+                u.username AS author, c.is_locked, c.created_at
+         FROM comments c
+         LEFT JOIN users u ON u.id = c.user_id
+         ORDER BY c.created_at DESC, c.id DESC
+         LIMIT 500`,
+      ),
+      pool.query(
+        "SELECT lock_key, is_locked, updated_at FROM site_locks ORDER BY lock_key",
+      ),
+    ]);
 
     return res.json({
-      users: users.rows,
       superthreads: superthreads.rows,
       subthreads: subthreads.rows,
       comments: comments.rows,
       locks: locks.rows,
-      signupBlocks: signupBlocks.rows,
-      audit: audit.rows,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const list = getAdminListParams(req, res);
+    if (!list) return;
+    const where = list.userPattern
+      ? "WHERE LOWER(username) LIKE $1 OR LOWER(email) LIKE $1"
+      : "";
+    const countParams = list.userPattern ? [list.userPattern] : [];
+    const { rows: countRows } = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM users ${where}`,
+      countParams,
+    );
+    const totalItems = countRows[0].total;
+    const page = Math.min(
+      list.page,
+      Math.max(Math.ceil(totalItems / list.limit), 1),
+    );
+    const params = [...countParams, list.limit, (page - 1) * list.limit];
+    const limitParam = `$${countParams.length + 1}`;
+    const offsetParam = `$${countParams.length + 2}`;
+    const { rows } = await pool.query(
+      `SELECT id, username, email, is_admin, can_create_superthreads,
+              can_create_subthreads, can_comment, is_suspended, created_at
+       FROM users
+       ${where}
+       ORDER BY created_at DESC, id DESC
+       LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      params,
+    );
+    return res.json(formatAdminPage(rows, totalItems, page));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get(
+  "/api/admin/signup-blocks",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    try {
+      const list = getAdminListParams(req, res);
+      if (!list) return;
+      const where = list.pattern
+        ? `WHERE normalized_identifier ILIKE $1 OR reason ILIKE $1`
+        : "";
+      const countParams = list.pattern ? [list.pattern] : [];
+      const { rows: countRows } = await pool.query(
+        `SELECT COUNT(*)::int AS total FROM signup_blocks ${where}`,
+        countParams,
+      );
+      const totalItems = countRows[0].total;
+      const page = Math.min(
+        list.page,
+        Math.max(Math.ceil(totalItems / list.limit), 1),
+      );
+      const params = [...countParams, list.limit, (page - 1) * list.limit];
+      const limitParam = `$${countParams.length + 1}`;
+      const offsetParam = `$${countParams.length + 2}`;
+      const { rows } = await pool.query(
+        `SELECT id, identifier_type, normalized_identifier, reason, created_at
+         FROM signup_blocks
+         ${where}
+         ORDER BY created_at DESC, id DESC
+         LIMIT ${limitParam} OFFSET ${offsetParam}`,
+        params,
+      );
+      return res.json(formatAdminPage(rows, totalItems, page));
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+app.get("/api/admin/audit", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const list = getAdminListParams(req, res);
+    if (!list) return;
+    const where = list.pattern
+      ? `WHERE log.action ILIKE $1
+           OR log.entity_type ILIKE $1
+           OR COALESCE(log.entity_id, '') ILIKE $1
+           OR COALESCE(u.username, '') ILIKE $1`
+      : "";
+    const countParams = list.pattern ? [list.pattern] : [];
+    const { rows: countRows } = await pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM admin_audit_log log
+       LEFT JOIN users u ON u.id = log.actor_user_id
+       ${where}`,
+      countParams,
+    );
+    const totalItems = countRows[0].total;
+    const page = Math.min(
+      list.page,
+      Math.max(Math.ceil(totalItems / list.limit), 1),
+    );
+    const params = [...countParams, list.limit, (page - 1) * list.limit];
+    const limitParam = `$${countParams.length + 1}`;
+    const offsetParam = `$${countParams.length + 2}`;
+    const { rows } = await pool.query(
+      `SELECT log.id, log.action, log.entity_type, log.entity_id,
+              log.details, log.created_at, u.username AS actor
+       FROM admin_audit_log log
+       LEFT JOIN users u ON u.id = log.actor_user_id
+       ${where}
+       ORDER BY log.created_at DESC, log.id DESC
+       LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      params,
+    );
+    return res.json(formatAdminPage(rows, totalItems, page));
   } catch (err) {
     return next(err);
   }
@@ -1506,6 +1650,7 @@ app.get("/api/subthreads/:id", async (req, res, next) => {
       subThread: {
         ...subThread,
         isOwner,
+        isAdmin: Boolean(sessionUser?.is_admin),
       },
     });
   } catch (err) {
@@ -1550,7 +1695,10 @@ app.get("/api/subthreads/:id/comments", async (req, res, next) => {
       [id, currentUserId],
     );
 
-    return res.json({ comments });
+    return res.json({
+      comments,
+      isAdmin: Boolean(sessionUser?.is_admin),
+    });
   } catch (err) {
     return next(err);
   }
@@ -1561,7 +1709,7 @@ async function getOptionalSessionUser(req) {
   if (!sid) return null;
 
   const { rows } = await pool.query(
-    `SELECT u.id, u.username
+    `SELECT u.id, u.username, u.is_admin
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.sid = $1 AND s.expires_at > NOW()

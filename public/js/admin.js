@@ -7,6 +7,18 @@ const subthreadsEl = document.getElementById("subthreads-list");
 const commentsEl = document.getElementById("comments-list");
 const auditEl = document.getElementById("audit-list");
 const signupBlockForm = document.getElementById("signup-block-form");
+const usersSearchForm = document.getElementById("users-search-form");
+const blocksSearchForm = document.getElementById("blocks-search-form");
+const auditSearchForm = document.getElementById("audit-search-form");
+const usersSearchInput = document.getElementById("users-search-input");
+const blocksSearchInput = document.getElementById("blocks-search-input");
+const auditSearchInput = document.getElementById("audit-search-input");
+
+const listView = {
+  users: { page: 1, query: "" },
+  blocks: { page: 1, query: "" },
+  audit: { page: 1, query: "" },
+};
 
 const lockLabels = {
   all_changes: "All changes",
@@ -109,29 +121,61 @@ function renderLocks(locks) {
   }
 }
 
-function renderUsers(users) {
+function renderUsers(result) {
   usersEl.replaceChildren();
-  document.getElementById("user-count").textContent = String(users.length);
-  for (const user of users) {
-    const card = document.createElement("article");
+  listView.users.page = result.page;
+  document.getElementById("user-count").textContent =
+    `${result.totalItems} total`;
+  if (!result.items.length) {
+    usersEl.textContent = listView.users.query
+      ? "No users match this search."
+      : "No users.";
+    renderPagination(
+      document.getElementById("users-pagination"),
+      result,
+      (page) => changePage("users", page),
+    );
+    return;
+  }
+
+  for (const user of result.items) {
+    const card = document.createElement("details");
     card.className = "user-card";
 
-    const heading = document.createElement("div");
-    heading.className = "section-heading";
-    const identity = document.createElement("div");
-    identity.className = "user-main";
-    const username = document.createElement("p");
+    const summary = document.createElement("summary");
+    summary.className = "user-summary";
+    const summaryMain = document.createElement("span");
+    summaryMain.className = "user-summary-main";
+    const username = document.createElement("span");
     username.className = "user-name";
-    username.textContent = `${user.username}${user.is_admin ? " · administrator" : ""}`;
-    const email = document.createElement("p");
+    username.textContent = user.username;
+    const email = document.createElement("span");
     email.className = "user-email";
     email.textContent = user.email;
-    identity.append(username, email);
-    appendEntityMeta(identity, `Account #${user.id} · joined ${formatDate(user.created_at)}`);
-    heading.appendChild(identity);
-    card.appendChild(heading);
+    summaryMain.append(username, email);
+    const meta = document.createElement("span");
+    meta.className = "user-summary-meta";
+    const tags = [
+      `#${user.id}`,
+      user.is_admin ? "administrator" : "",
+      user.is_suspended ? "suspended" : "",
+    ].filter(Boolean);
+    meta.textContent = tags.join(" · ");
+    summary.append(summaryMain, meta);
+    card.appendChild(summary);
 
-    if (!user.is_admin) {
+    const details = document.createElement("div");
+    details.className = "user-details";
+    appendEntityMeta(
+      details,
+      `Joined ${formatDate(user.created_at)}`,
+    );
+    if (user.is_admin) {
+      const protectedNote = document.createElement("p");
+      protectedNote.className = "muted";
+      protectedNote.textContent = "Administrator account — permissions and deletion are protected.";
+      details.appendChild(protectedNote);
+    } else {
       const permissions = document.createElement("div");
       permissions.className = "permission-grid";
       const controls = [
@@ -143,11 +187,10 @@ function renderUsers(users) {
       const inputs = new Map();
       for (const [key, text, value] of controls) {
         const { label, input } = makeCheckbox(text, value, "permission-label");
-        input.dataset.permission = key;
         inputs.set(key, input);
         permissions.appendChild(label);
       }
-      card.appendChild(permissions);
+      details.appendChild(permissions);
 
       const actions = document.createElement("div");
       actions.className = "row-actions";
@@ -164,7 +207,7 @@ function renderUsers(users) {
             ),
           });
           setStatus(`Permissions updated for ${user.username}.`);
-          await loadState();
+          await loadAdminData();
         } catch (error) {
           setStatus(error.message, true);
         } finally {
@@ -184,7 +227,7 @@ function renderUsers(users) {
         try {
           await requestJson(`/api/admin/users/${user.id}`, { method: "DELETE" });
           setStatus(`Deleted user ${user.username} and their content.`);
-          await loadState();
+          await loadAdminData();
         } catch (error) {
           setStatus(error.message, true);
         } finally {
@@ -192,19 +235,35 @@ function renderUsers(users) {
         }
       });
       actions.append(saveButton, deleteButton);
-      card.appendChild(actions);
+      details.appendChild(actions);
     }
+    card.appendChild(details);
     usersEl.appendChild(card);
   }
+  renderPagination(
+    document.getElementById("users-pagination"),
+    result,
+    (page) => changePage("users", page),
+  );
 }
 
-function renderBlocks(blocks) {
+function renderBlocks(result) {
   blocksEl.replaceChildren();
-  if (!blocks.length) {
-    blocksEl.textContent = "No signup blocks.";
+  listView.blocks.page = result.page;
+  document.getElementById("blocks-count").textContent =
+    `${result.totalItems} total`;
+  if (!result.items.length) {
+    blocksEl.textContent = listView.blocks.query
+      ? "No signup blocks match this filter."
+      : "No signup blocks.";
+    renderPagination(
+      document.getElementById("blocks-pagination"),
+      result,
+      (page) => changePage("blocks", page),
+    );
     return;
   }
-  for (const block of blocks) {
+  for (const block of result.items) {
     const item = document.createElement("div");
     item.className = "block-item";
     const details = document.createElement("div");
@@ -217,15 +276,22 @@ function renderBlocks(blocks) {
       reason.textContent = block.reason;
       details.appendChild(reason);
     }
-    const remove = makeButton("Remove", "danger");
+    const remove = makeButton("Unblock", "danger");
     remove.addEventListener("click", async () => {
+      if (
+        !window.confirm(
+          `Remove the signup block for ${block.normalized_identifier}? New matching accounts will be allowed.`,
+        )
+      ) {
+        return;
+      }
       remove.disabled = true;
       try {
         await requestJson(`/api/admin/signup-blocks/${block.id}`, {
           method: "DELETE",
         });
         setStatus("Signup block removed.");
-        await loadState();
+        await loadAdminData();
       } catch (error) {
         setStatus(error.message, true);
       } finally {
@@ -235,7 +301,114 @@ function renderBlocks(blocks) {
     item.append(details, remove);
     blocksEl.appendChild(item);
   }
+  renderPagination(
+    document.getElementById("blocks-pagination"),
+    result,
+    (page) => changePage("blocks", page),
+  );
 }
+
+function renderAudit(result) {
+  auditEl.replaceChildren();
+  listView.audit.page = result.page;
+  document.getElementById("audit-count").textContent =
+    `${result.totalItems} total`;
+  if (!result.items.length) {
+    auditEl.textContent = listView.audit.query
+      ? "No activity matches this search."
+      : "No admin actions recorded.";
+    renderPagination(
+      document.getElementById("audit-pagination"),
+      result,
+      (page) => changePage("audit", page),
+    );
+    return;
+  }
+  for (const entry of result.items) {
+    const item = document.createElement("li");
+    item.className = "audit-item";
+    const action = document.createElement("span");
+    action.textContent = `${entry.actor || "Deleted admin"} · ${entry.action} · ${entry.entity_type}${entry.entity_id ? ` #${entry.entity_id}` : ""}`;
+    const time = document.createElement("time");
+    time.dateTime = entry.created_at;
+    time.textContent = formatDate(entry.created_at);
+    item.append(action, time);
+    auditEl.appendChild(item);
+  }
+  renderPagination(
+    document.getElementById("audit-pagination"),
+    result,
+    (page) => changePage("audit", page),
+  );
+}
+
+function renderPagination(container, result, onPageChange) {
+  container.replaceChildren();
+  if (result.totalPages <= 1) return;
+  const previous = makeButton("Previous");
+  previous.disabled = result.page <= 1;
+  previous.addEventListener("click", () => onPageChange(result.page - 1));
+  const info = document.createElement("span");
+  info.className = "page-info";
+  info.textContent = `Page ${result.page} of ${result.totalPages}`;
+  const next = makeButton("Next");
+  next.disabled = result.page >= result.totalPages;
+  next.addEventListener("click", () => onPageChange(result.page + 1));
+  container.append(previous, info, next);
+}
+
+function pageUrl(path, key) {
+  const params = new URLSearchParams({
+    page: String(listView[key].page),
+  });
+  if (listView[key].query) params.set("q", listView[key].query);
+  return `${path}?${params}`;
+}
+
+async function loadAdminData() {
+  try {
+    const [stateData, users, blocks, audit] = await Promise.all([
+      requestJson("/api/admin/state"),
+      requestJson(pageUrl("/api/admin/users", "users")),
+      requestJson(pageUrl("/api/admin/signup-blocks", "blocks")),
+      requestJson(pageUrl("/api/admin/audit", "audit")),
+    ]);
+    renderState(stateData);
+    renderUsers(users);
+    renderBlocks(blocks);
+    renderAudit(audit);
+    setStatus("Administration data loaded.");
+  } catch (error) {
+    setStatus(error.message, true);
+    throw error;
+  }
+}
+
+async function changePage(listName, page) {
+  listView[listName].page = page;
+  await loadAdminData().catch(() => {});
+}
+
+usersSearchForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  listView.users.query = usersSearchInput.value.trim();
+  listView.users.page = 1;
+  loadAdminData().catch(() => {});
+});
+
+blocksSearchForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  listView.blocks.query = blocksSearchInput.value.trim();
+  listView.blocks.page = 1;
+  loadAdminData().catch(() => {});
+});
+
+auditSearchForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  listView.audit.query = auditSearchInput.value.trim();
+  listView.audit.page = 1;
+  loadAdminData().catch(() => {});
+});
 
 function renderResources(container, rows, type, getTitle, getDescription) {
   container.replaceChildren();
@@ -321,29 +494,8 @@ function renderResources(container, rows, type, getTitle, getDescription) {
   }
 }
 
-function renderAudit(audit) {
-  auditEl.replaceChildren();
-  if (!audit.length) {
-    auditEl.textContent = "No admin actions recorded.";
-    return;
-  }
-  for (const entry of audit) {
-    const item = document.createElement("li");
-    item.className = "audit-item";
-    const action = document.createElement("span");
-    action.textContent = `${entry.actor || "Deleted admin"} · ${entry.action} · ${entry.entity_type}${entry.entity_id ? ` #${entry.entity_id}` : ""}`;
-    const time = document.createElement("time");
-    time.dateTime = entry.created_at;
-    time.textContent = formatDate(entry.created_at);
-    item.append(action, time);
-    auditEl.appendChild(item);
-  }
-}
-
 function renderState(data) {
   renderLocks(data.locks);
-  renderUsers(data.users);
-  renderBlocks(data.signupBlocks);
   renderResources(
     superthreadsEl,
     data.superthreads,
@@ -376,20 +528,10 @@ function renderState(data) {
     `(${data.subthreads.length})`;
   document.getElementById("comment-count").textContent =
     `(${data.comments.length}${data.comments.length === 500 ? "+" : ""})`;
-  renderAudit(data.audit);
 }
 
 async function loadState() {
-  try {
-    const data = await requestJson("/api/admin/state");
-    renderState(data);
-    if (!statusEl.classList.contains("error")) {
-      setStatus("Administration data loaded.");
-    }
-  } catch (error) {
-    setStatus(error.message, true);
-    throw error;
-  }
+  return loadAdminData();
 }
 
 signupBlockForm?.addEventListener("submit", async (event) => {

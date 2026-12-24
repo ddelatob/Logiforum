@@ -38,19 +38,37 @@
         <div id="site-locks" class="lock-grid"></div>
       </section>
 
-      <section class="panel" aria-labelledby="users-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="users-title">Users</h2>
-            <p class="muted">
-              Permissions apply immediately. Deleting an account also removes
-              its content and dependent replies.
-            </p>
+      <details class="panel collapsible-panel" aria-labelledby="users-title">
+        <summary class="collapsible-summary">
+          <div class="section-heading">
+            <div>
+              <h2 id="users-title">Users</h2>
+              <p class="muted">
+                Permissions apply immediately. Deleting an account also removes
+                its content and dependent replies.
+              </p>
+            </div>
+            <span id="user-count" class="count-badge"></span>
           </div>
-          <span id="user-count" class="count-badge"></span>
+        </summary>
+        <div class="collapsible-content">
+          <form id="users-search-form" class="list-toolbar">
+            <label class="visually-hidden" for="users-search-input"
+              >Search users</label
+            >
+            <input
+              id="users-search-input"
+              name="q"
+              type="search"
+              maxlength="100"
+              placeholder="Search username or email (starts with)"
+            />
+            <button class="button secondary" type="submit">Search</button>
+          </form>
+          <div id="users-list" class="entity-list"></div>
+          <div id="users-pagination" class="pagination-controls"></div>
         </div>
-        <div id="users-list" class="entity-list"></div>
-      </section>
+      </details>
 
       <section class="panel" aria-labelledby="blocks-title">
         <div class="section-heading">
@@ -79,7 +97,22 @@
           </label>
           <button class="button primary" type="submit">Add block</button>
         </form>
+        <form id="blocks-search-form" class="list-toolbar">
+          <label class="visually-hidden" for="blocks-search-input"
+            >Search signup blocks</label
+          >
+          <input
+            id="blocks-search-input"
+            name="q"
+            type="search"
+            maxlength="100"
+            placeholder="Filter blocked email, username, or reason"
+          />
+          <button class="button secondary" type="submit">Search</button>
+          <span id="blocks-count" class="muted"></span>
+        </form>
         <div id="signup-blocks-list" class="entity-list compact-list"></div>
+        <div id="blocks-pagination" class="pagination-controls"></div>
       </section>
 
       <section class="panel" aria-labelledby="content-title">
@@ -92,29 +125,50 @@
             </p>
           </div>
         </div>
-        <details open>
+        <details class="resource-group" open>
           <summary>Superthreads <span id="superthread-count"></span></summary>
           <div id="superthreads-list" class="entity-list"></div>
         </details>
-        <details>
+        <details class="resource-group">
           <summary>Subthreads <span id="subthread-count"></span></summary>
           <div id="subthreads-list" class="entity-list"></div>
         </details>
-        <details>
+        <details class="resource-group">
           <summary>Comments and replies <span id="comment-count"></span></summary>
           <div id="comments-list" class="entity-list"></div>
         </details>
       </section>
 
-      <section class="panel" aria-labelledby="audit-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="audit-title">Recent admin activity</h2>
-            <p class="muted">Latest 100 successful moderation actions.</p>
+      <details class="panel collapsible-panel" aria-labelledby="audit-title">
+        <summary class="collapsible-summary">
+          <div class="section-heading">
+            <div>
+              <h2 id="audit-title">Recent admin activity</h2>
+              <p class="muted">
+                Filter and page through the complete moderation history.
+              </p>
+            </div>
+            <span id="audit-count" class="count-badge"></span>
           </div>
+        </summary>
+        <div class="collapsible-content">
+          <form id="audit-search-form" class="list-toolbar">
+            <label class="visually-hidden" for="audit-search-input"
+              >Search admin activity</label
+            >
+            <input
+              id="audit-search-input"
+              name="q"
+              type="search"
+              maxlength="100"
+              placeholder="Search actor, action, or content ID"
+            />
+            <button class="button secondary" type="submit">Search</button>
+          </form>
+          <ol id="audit-list" class="audit-list"></ol>
+          <div id="audit-pagination" class="pagination-controls"></div>
         </div>
-        <ol id="audit-list" class="audit-list"></ol>
-      </section>
+      </details>
     </main>
     <script type="module" src="/js/admin.js"></script>
   </body>

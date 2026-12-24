@@ -58,6 +58,12 @@ ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_comments_subthread_id_created_at ON comments (subthread_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_comment_id ON comments (parent_comment_id);
+CREATE INDEX IF NOT EXISTS idx_users_lower_username_pattern
+  ON users (LOWER(username) text_pattern_ops);
+CREATE INDEX IF NOT EXISTS idx_users_lower_email_pattern
+  ON users (LOWER(email) text_pattern_ops);
+CREATE INDEX IF NOT EXISTS idx_users_created_at_id
+  ON users (created_at DESC, id DESC);
 
 ALTER TABLE subthreads
 ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id);
@@ -97,6 +103,9 @@ CREATE TABLE IF NOT EXISTS signup_blocks (
   UNIQUE (identifier_type, normalized_identifier)
 );
 
+CREATE INDEX IF NOT EXISTS idx_signup_blocks_created_at_id
+  ON signup_blocks (created_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS site_locks (
   lock_key TEXT PRIMARY KEY,
   is_locked BOOLEAN NOT NULL DEFAULT FALSE,
@@ -126,3 +135,5 @@ CREATE TABLE IF NOT EXISTS admin_audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created_at
   ON admin_audit_log (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created_at_id
+  ON admin_audit_log (created_at DESC, id DESC);

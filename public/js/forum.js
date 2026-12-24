@@ -1,6 +1,7 @@
 let currentPage = 1;
 let availableSuperThreads = [];
 let matchedSuperThreadId = null;
+let currentUserIsAdmin = false;
 
 function setSelectedSuperThreadInUrl(superThreadId) {
   const url = new URL(window.location.href);
@@ -67,6 +68,7 @@ async function loadSuperThreads() {
   const response = await fetch("/api/superthreads");
   const data = await response.json();
   availableSuperThreads = data.superthreads ?? [];
+  currentUserIsAdmin = Boolean(data.isAdmin);
 
   renderSuperThreadSidebar();
   renderSuperThreadSuggestions();
@@ -90,10 +92,10 @@ function renderSuperThreadSidebar() {
             <span class="superthread-meta">${escapeHtml(superThread.numSubThreads)} subthreads</span>
           </button>
           ${
-            superThread.isOwner
+            superThread.isOwner || currentUserIsAdmin
               ? `<button
                    type="button"
-                   class="superthread-delete-btn"
+                   class="superthread-delete-btn${currentUserIsAdmin ? " admin-delete-btn" : ""}"
                    data-delete-superthread-id="${escapeHtml(superThread.id)}"
                    aria-label="Delete ${escapeHtml(superThread.title)}"
                    title="Delete superthread"
@@ -385,13 +387,24 @@ function configSuperThreadDelete() {
 
     const superthreadId = Number(btn.dataset.deleteSuperthreadId);
     if (!Number.isInteger(superthreadId) || superthreadId <= 0) return;
+    if (
+      currentUserIsAdmin &&
+      !window.confirm(
+        "Delete this superthread and all of its subthreads, comments, and replies?",
+      )
+    ) {
+      return;
+    }
 
     btn.disabled = true;
     try {
       const res = await fetch(
-        `/api/superthreads/${encodeURIComponent(superthreadId)}`,
+        currentUserIsAdmin
+          ? `/api/admin/resources/superthreads/${encodeURIComponent(superthreadId)}`
+          : `/api/superthreads/${encodeURIComponent(superthreadId)}`,
         {
           method: "DELETE",
+          credentials: "same-origin",
         },
       );
       if (!res.ok) {
@@ -433,12 +446,26 @@ function configPostDelete() {
 
     const postId = Number(btn.dataset.deletePostId);
     if (!Number.isInteger(postId) || postId <= 0) return;
+    if (
+      currentUserIsAdmin &&
+      !window.confirm(
+        "Delete this subthread and all of its comments and replies?",
+      )
+    ) {
+      return;
+    }
 
     btn.disabled = true;
     try {
-      const res = await fetch(`/api/subthreads/${encodeURIComponent(postId)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        currentUserIsAdmin
+          ? `/api/admin/resources/subthreads/${encodeURIComponent(postId)}`
+          : `/api/subthreads/${encodeURIComponent(postId)}`,
+        {
+          method: "DELETE",
+          credentials: "same-origin",
+        },
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         alert(data.error || "Could not delete subthread.");
@@ -535,6 +562,7 @@ async function fetchSubthreads() {
     }
     const data = await res.json();
     if (requestId !== feedState.requestId) return;
+    currentUserIsAdmin = Boolean(data.isAdmin);
 
     const rows = Array.isArray(data)
       ? data
@@ -676,7 +704,7 @@ ${slice
               <div class="post-header-actions">
                 ${post.topic ? `<span class="post-topic">${escapeHtml(post.topic)}</span>` : ""}
                 ${
-                  (post.canDelete ?? post.isOwner)
+                  (currentUserIsAdmin || post.canDelete || post.isOwner)
                     ? `<button
                          type="button"
                          class="post-delete-btn"

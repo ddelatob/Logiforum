@@ -615,6 +615,12 @@ button:hover {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.superthread-delete-btn.admin-delete-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .empty-feed-state {
   margin: auto;
   max-width: 420px;
