@@ -3,94 +3,123 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>logiforum</title>
+    <title>LogiForum</title>
     <link rel="stylesheet" href="/css/forum.css" />
-    <link rel="icon" type="image/png" href="/images/favicon.png" />
+    <script src="/js/forum.js" defer></script>
   </head>
-
   <body>
     <header class="top-row">
       <h1 class="digi-tools-header">
-        <a href="/" class="logo-link">logiforum</a>
+        <a class="logo-link" href="/">LogiForum</a>
       </h1>
-      <div class="search-bar">
-        <img
-          src="/images/and_gate_vector.svg"
-          alt="Search icon"
-          class="search-icon"
-        />
+      <form class="search-bar" id="search-form" role="search">
+        <span
+          class="search-scope-pill"
+          id="search-scope-pill"
+          aria-live="polite"
+        >
+          All
+        </span>
         <input
-          type="text"
-          placeholder="Search logiforum"
+          id="search-input"
           class="search-input"
+          type="search"
+          placeholder="Search subthreads..."
+          aria-label="Search subthreads"
         />
-      </div>
-      <button type="button" id="new-post-btn" class="new-btn">+ New</button>
+        <button class="search-submit" type="submit">Search</button>
+      </form>
+      <button type="button" class="new-btn">New Post</button>
     </header>
 
     <div class="main-content">
-      <div class="side-bar">
-        <aside class="side-bar" aria-label="Popular Superthreads">
-          <h2 class="sidebar-heading">Popular Superthreads</h2>
-          <ul class="superthread-list" id="superthread-list"></ul>
-        </aside>
-      </div>
-      <div class="posts-wrapper">
-        <div id="feed-view">
-          <div class="posts-container" id="posts-container"></div>
+      <aside class="side-bar">
+        <div class="sidebar-header">
+          <h2 class="sidebar-heading">Superthreads</h2>
+          <button
+            type="button"
+            id="new-superthread-btn"
+            class="new-superthread-btn"
+            aria-label="New superthread"
+            title="New superthread"
+          >
+            +
+          </button>
         </div>
+        <input
+          type="search"
+          id="superthread-search-input"
+          class="superthread-search-input"
+          placeholder="Search superthreads..."
+          aria-label="Search superthreads"
+          autocomplete="off"
+        />
+        <form id="new-superthread-form" class="new-superthread-form" hidden>
+          <input
+            type="text"
+            id="new-superthread-input"
+            class="new-superthread-input"
+            placeholder="Superthread title..."
+            maxlength="120"
+            autocomplete="off"
+          />
+          <div class="new-superthread-actions">
+            <button type="submit" class="new-superthread-submit">Add</button>
+            <button type="button" id="cancel-superthread-btn" class="ghost-btn">
+              Cancel
+            </button>
+          </div>
+          <p
+            id="new-superthread-error"
+            class="new-superthread-error"
+            hidden
+          ></p>
+        </form>
+        <ul id="superthread-list" class="superthread-list"></ul>
+        <p
+          id="superthread-search-empty"
+          class="superthread-search-empty"
+          hidden
+        >
+          No matching superthreads.
+        </p>
+      </aside>
+
+      <main class="posts-wrapper">
+        <section id="feed-view">
+          <div id="posts-container" class="posts-container"></div>
+          <div class="pagination"></div>
+        </section>
+
         <form id="create-view" class="create-view" hidden>
           <div class="create-header">
-            <h2>Create post</h2>
+            <h2>Create Subthread</h2>
             <button type="button" id="cancel-create-btn" class="ghost-btn">
               Cancel
             </button>
           </div>
-
-          <div class="superthread-picker">
-            <div class="superthread-input-row">
-              <input
-                id="superthread-input"
-                type="text"
-                list="superthread-suggestions"
-                placeholder="Type an existing superthread name..."
-                autocomplete="off"
-              />
-              <datalist id="superthread-suggestions"></datalist>
-              <span
-                id="superthread-match-status"
-                data-state="empty"
-                aria-live="polite"
-              ></span>
-            </div>
+          <div class="superthread-input-row">
+            <input
+              id="superthread-input"
+              list="superthread-suggestions"
+              placeholder="Choose a superthread..."
+              required
+            />
+            <span id="superthread-match-status" data-state="empty"></span>
           </div>
-
-          <input
-            type="text"
-            id="post-title-input"
-            placeholder="Title*"
-            required
-          />
-
-          <input
-            type="text"
-            id="post-topic-input"
-            placeholder="Topic / tag (optional)"
-          />
-
+          <datalist id="superthread-suggestions"></datalist>
+          <input id="post-title-input" placeholder="Title" required />
+          <input id="post-topic-input" placeholder="Topic (optional)" />
           <textarea
             id="post-body-input"
-            rows="6"
-            placeholder="Body text (optional)"
+            rows="5"
+            placeholder="Body (optional)"
           ></textarea>
-
           <div class="create-actions">
-            <button type="submit" class="post-submit-btn">Post</button>
+            <button type="submit" class="post-submit-btn">Publish</button>
           </div>
         </form>
-      </div>
+      </main>
     </div>
-
-    <script type="module" src="/js/app.js"></script>
   </body>
 </html>

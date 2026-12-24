@@ -9,6 +9,15 @@ import { dirname } from "node:path";
 import multer from "multer";
 import fs from "node:fs";
 import validator from "validator";
+import {
+  encryptTotpSecret,
+  decryptTotpSecret,
+  verifyTotpCode,
+  createTotpEnrollment,
+  generateRecoveryCodes,
+  hashChallengeToken,
+} from "./utils/twoFactor.js";
+import QRCode from "qrcode";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -59,55 +68,90 @@ app.use(express.static(path.join(__dirname, "public")));
 
 app.use(cookieParser());
 
-app.get("/api/subthreads", async (req, res) => {
-  try {
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.max(parseInt(req.query.limit, 10) || 20, 1);
-    const superThreadId = req.query.superThread
-      ? parseInt(req.query.superThread, 10)
-      : null;
-    const offset = (page - 1) * limit;
+function escapeLikePattern(value) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
-    if (superThreadId == null || Number.isNaN(superThreadId)) {
-      return res.json({ subThreads: [], totalPages: 0 });
+app.get("/api/subthreads", async (req, res, next) => {
+  try {
+    const rawSuperThreadId =
+      typeof req.query.superThreadId === "string"
+        ? req.query.superThreadId.trim()
+        : "all";
+
+    const rawQuery = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const searchPattern = rawQuery ? `%${escapeLikePattern(rawQuery)}%` : null;
+
+    const conditions = [];
+    const params = [];
+
+    if (rawSuperThreadId && rawSuperThreadId !== "all") {
+      const superThreadId = Number.parseInt(rawSuperThreadId, 10);
+      if (!Number.isInteger(superThreadId) || superThreadId <= 0) {
+        return res.status(400).json({ error: "Invalid superThreadId" });
+      }
+      params.push(superThreadId);
+      conditions.push(`sub.super_thread_id = $${params.length}`);
     }
 
-    const countResult = await pool.query(
+    if (searchPattern) {
+      params.push(searchPattern);
+      const qParam = `$${params.length}`;
+      conditions.push(
+        `(sub.title ILIKE ${qParam} OR COALESCE(sub.body, '') ILIKE ${qParam} OR COALESCE(sub.topic, '') ILIKE ${qParam})`,
+      );
+    }
+
+    const whereClause =
+      conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const limit = Math.min(
+      Math.max(Number.parseInt(req.query.limit ?? "50", 10) || 50, 1),
+      100,
+    );
+    const beforeId = req.query.beforeId
+      ? Number.parseInt(req.query.beforeId, 10)
+      : null;
+
+    const paginationParams = [...params];
+    const paginationConditions = [...conditions];
+
+    if (beforeId && Number.isInteger(beforeId) && beforeId > 0) {
+      paginationParams.push(beforeId);
+      paginationConditions.push(`sub.id < $${paginationParams.length}`);
+    }
+
+    paginationParams.push(limit);
+    const limitParam = `$${paginationParams.length}`;
+    const fullWhere =
+      paginationConditions.length > 0
+        ? `WHERE ${paginationConditions.join(" AND ")}`
+        : "";
+
+    const { rows } = await pool.query(
       `
-    SELECT COUNT(*)::int AS total
-    FROM subthreads
-    WHERE super_thread_id = $1
-  `,
-      [superThreadId],
+      SELECT
+        sub.id,
+        sub.super_thread_id,
+        sub.title,
+        sub.topic,
+        sub.body,
+        sub.created_at
+      FROM subthreads sub
+      ${fullWhere}
+      ORDER BY sub.super_thread_id DESC, sub.id DESC
+      LIMIT ${limitParam}
+      `,
+      paginationParams,
     );
 
-    const total = countResult.rows[0].total;
-
-    const postResult = await pool.query(
-      `
-    SELECT id, super_thread_id AS "superThreadId", title, body, author, topic
-    FROM subthreads
-    WHERE super_thread_id = $1
-    ORDER BY id DESC
-    LIMIT $2 OFFSET $3
-  `,
-      [superThreadId, limit + 1, offset],
-    );
-
-    const hasMore = postResult.rows.length > limit;
-    const subThreads = postResult.rows.slice(0, limit);
-
-    res.json({
-      subThreads,
-      hasMore,
-    });
+    return res.json({ subthreads: rows, query: rawQuery });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to load subthreads" });
+    return next(err);
   }
 });
 
-app.post("/api/subthreads", async (req, res) => {
+app.post("/api/subthreads", requireAuth, async (req, res, next) => {
   try {
     const { superThreadId, title, topic, body } = req.body ?? {};
 
@@ -134,21 +178,34 @@ app.post("/api/subthreads", async (req, res) => {
 
     const insertResult = await pool.query(
       `
-        INSERT INTO subthreads (super_thread_id, title, body, topic)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, super_thread_id AS "superThreadId", title, body, topic
+        INSERT INTO subthreads (super_thread_id, user_id, title, body, author, topic)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING
+          id,
+          super_thread_id AS "superThreadId",
+          user_id AS "userId",
+          title,
+          body,
+          author,
+          topic
       `,
-      [parsedSuperThreadId, cleanTitle, cleanBody, cleanTopic],
+      [
+        parsedSuperThreadId,
+        req.user.id,
+        cleanTitle,
+        cleanBody,
+        req.user.username,
+        cleanTopic,
+      ],
     );
 
     return res.status(201).json({ subThread: insertResult.rows[0] });
   } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: "Failed to create subthread" });
+    return next(err);
   }
 });
 
-app.post("/api/superthreads", async (req, res) => {
+app.post("/api/superthreads", requireAuth, async (req, res) => {
   try {
     const cleanTitle =
       typeof req.body?.title === "string" ? req.body.title.trim() : "";
@@ -157,16 +214,21 @@ app.post("/api/superthreads", async (req, res) => {
     }
     const insertResult = await pool.query(
       `
-      INSERT INTO superthreads (title)
-      VALUES ($1)
-      RETURNING id, title
+      INSERT INTO superthreads (title, user_id)
+      VALUES ($1, $2)
+      RETURNING id, title, user_id
       `,
-      [cleanTitle],
+      [cleanTitle, req.user.id],
     );
 
     const created = insertResult.rows[0];
     return res.status(201).json({
-      superThread: { ...created, numSubThreads: 0 },
+      superThread: {
+        id: created.id,
+        title: created.title,
+        numSubThreads: 0,
+        isOwner: true,
+      },
     });
   } catch (err) {
     console.error(err);
@@ -174,22 +236,35 @@ app.post("/api/superthreads", async (req, res) => {
   }
 });
 
-app.get("/api/superthreads", async (req, res) => {
+app.get("/api/superthreads", async (req, res, next) => {
   try {
-    const { rows } = await pool.query(`
-        SELECT
-          st.id,
-          st.title,
-          COUNT(sub.id)::int AS "numSubThreads"
-        FROM superthreads st
-        LEFT JOIN subthreads sub ON sub.super_thread_id = st.id
-        GROUP BY st.id
-        ORDER BY st.id, st.title ASC
-      `);
-    res.json({ superthreads: rows });
+    const sessionUser = await getOptionalSessionUser(req);
+    const currentUserId = sessionUser ? Number(sessionUser.id) : null;
+
+    const { rows } = await pool.query(
+      `
+      SELECT
+        st.id,
+        st.title,
+        COUNT(sub.id)::int AS "numSubThreads",
+        CASE
+          WHEN $1::bigint IS NOT NULL
+           AND st.user_id IS NOT NULL
+           AND st.user_id = $1::bigint
+          THEN true
+          ELSE false
+        END AS "isOwner"
+      FROM superthreads st
+      LEFT JOIN subthreads sub ON sub.super_thread_id = st.id
+      GROUP BY st.id, st.title, st.user_id
+      ORDER BY st.id, st.title ASC
+      `,
+      [currentUserId],
+    );
+
+    return res.json({ superthreads: rows });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to load superthreads" });
+    return next(err);
   }
 });
 
@@ -237,7 +312,7 @@ app.post("/api/auth/login", async (req, res) => {
 
     const normalized = String(username).trim().toLowerCase();
     const { rows } = await pool.query(
-      `SELECT id, username, email, password_hash
+      `SELECT id, username, email, password_hash, totp_enabled
        FROM users
        WHERE LOWER(username) = $1 OR email = $1
        LIMIT 1`,
@@ -253,14 +328,205 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
-    await createSessionAndSetCookie(res, user.id);
+    if (user.totp_enabled) {
+      const rawChallenge = crypto.randomBytes(32).toString("hex");
+      const tokenHash = hashChallengeToken(rawChallenge);
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
+      await pool.query(
+        ` INSERT INTO auth_2fa_challenges (user_id, token_hash, expires_at)
+          VALUES ($1, $2, $3)`,
+        [user.id, tokenHash, expiresAt],
+      );
+
+      return res.status(200).json({
+        requiresTwoFactor: true,
+        challengeToken: rawChallenge,
+      });
+    }
+
+    await createSessionAndSetCookie(res, user.id);
     return res.status(200).json({
       user: { id: user.id, username: user.username, email: user.email },
     });
   } catch (err) {
     console.error("Login error:", err);
     return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// 1. Begin TOTP enrollment
+app.post("/api/auth/2fa/setup", requireAuth, async (req, res, next) => {
+  try {
+    const { secret, uri } = createTotpEnrollment(req.user.username);
+    const encSecret = encryptTotpSecret(secret);
+
+    await pool.query(
+      `UPDATE users
+       SET totp_secret_enc = $1, totp_enabled = FALSE, totp_last_step = NULL
+       WHERE id = $2`,
+      [encSecret, req.user.id],
+    );
+
+    const qrDataUrl = await QRCode.toDataURL(uri, {
+      width: 192,
+      margin: 1,
+    });
+
+    return res.json({
+      otpauthUri: uri,
+      secret,
+      manualSecret: secret,
+      qrDataUrl,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// 2. Confirm first authenticator code & issue one-time recovery codes
+app.post("/api/auth/2fa/verify-setup", requireAuth, async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query(
+      `SELECT totp_secret_enc FROM users WHERE id = $1 FOR UPDATE`,
+      [req.user.id],
+    );
+    const encSecret = rows[0]?.totp_secret_enc;
+    if (!encSecret) {
+      return res.status(400).json({ error: "2FA setup not started" });
+    }
+
+    const secret = decryptTotpSecret(encSecret);
+    const result = await verifyTotpCode(secret, req.body?.code);
+    if (!result.valid) {
+      return res.status(400).json({ error: "Invalid authenticator code" });
+    }
+
+    const { plainCodes, hashedCodes } = await generateRecoveryCodes(8);
+    const currentStep =
+      Math.floor(Date.now() / 1000 / 30) + (result.delta ?? 0);
+
+    await client.query("BEGIN");
+    await client.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [
+      req.user.id,
+    ]);
+    for (const codeHash of hashedCodes) {
+      await client.query(
+        `INSERT INTO user_recovery_codes (user_id, code_hash) VALUES ($1, $2)`,
+        [req.user.id, codeHash],
+      );
+    }
+    await client.query(
+      `UPDATE users
+       SET totp_enabled = TRUE, totp_last_step = $1
+       WHERE id = $2`,
+      [currentStep, req.user.id],
+    );
+    await client.query("COMMIT");
+
+    return res.json({ enabled: true, recoveryCodes: plainCodes });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
+
+// 3. Complete login using TOTP code or recovery code
+app.post("/api/auth/2fa/login", async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const rawChallenge = String(req.body?.challengeToken ?? "");
+    const code = String(req.body?.code ?? "").trim();
+    if (!rawChallenge || !code) {
+      return res.status(400).json({ error: "Challenge and code required" });
+    }
+
+    const challengeHash = hashChallengeToken(rawChallenge);
+
+    await client.query("BEGIN");
+    const { rows: challenges } = await client.query(
+      `SELECT c.id, c.user_id, u.username, u.email, u.totp_secret_enc, u.totp_enabled, u.totp_last_step
+       FROM auth_2fa_challenges c
+       JOIN users u ON u.id = c.user_id
+       WHERE c.token_hash = $1
+         AND c.consumed_at IS NULL
+         AND c.expires_at > NOW()
+       FOR UPDATE`,
+      [challengeHash],
+    );
+
+    const challenge = challenges[0];
+    if (!challenge || !challenge.totp_enabled || !challenge.totp_secret_enc) {
+      await client.query("ROLLBACK");
+      return res
+        .status(401)
+        .json({ error: "Invalid or expired 2FA challenge" });
+    }
+
+    let verified = false;
+    const secret = decryptTotpSecret(challenge.totp_secret_enc);
+    const totpResult = await verifyTotpCode(secret, code);
+
+    if (totpResult.valid) {
+      const step = Math.floor(Date.now() / 1000 / 30) + (totpResult.delta ?? 0);
+      if (
+        challenge.totp_last_step === null ||
+        step > Number(challenge.totp_last_step)
+      ) {
+        await client.query(
+          `UPDATE users SET totp_last_step = $1 WHERE id = $2`,
+          [step, challenge.user_id],
+        );
+        verified = true;
+      }
+    } else {
+      const { rows: recoveryRows } = await client.query(
+        `SELECT id, code_hash
+         FROM user_recovery_codes
+         WHERE user_id = $1 AND used_at IS NULL
+         FOR UPDATE`,
+        [challenge.user_id],
+      );
+      const normalizedCode = code.toUpperCase();
+      for (const row of recoveryRows) {
+        if (await argon2.verify(row.code_hash, normalizedCode)) {
+          await client.query(
+            `UPDATE user_recovery_codes SET used_at = NOW() WHERE id = $1`,
+            [row.id],
+          );
+          verified = true;
+          break;
+        }
+      }
+    }
+
+    if (!verified) {
+      await client.query("ROLLBACK");
+      return res.status(401).json({ error: "Invalid 2FA or recovery code" });
+    }
+
+    await client.query(
+      `UPDATE auth_2fa_challenges SET consumed_at = NOW() WHERE id = $1`,
+      [challenge.id],
+    );
+    await client.query("COMMIT");
+
+    await createSessionAndSetCookie(res, challenge.user_id);
+    return res.status(200).json({
+      user: {
+        id: challenge.user_id,
+        username: challenge.username,
+        email: challenge.email,
+      },
+    });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
   }
 });
 
@@ -629,18 +895,34 @@ app.get("/api/subthreads/:id/comments", async (req, res, next) => {
       return res.status(400).json({ error: "Invalid subthread ID" });
     }
 
+    const sessionUser = await getOptionalSessionUser(req);
+    const currentUserId = sessionUser ? Number(sessionUser.id) : null;
+
     const { rows: comments } = await pool.query(
       `SELECT
         c.id,
         c.subthread_id AS "subthreadId",
+        c.parent_comment_id AS "parentCommentId",
         COALESCE(u.username, 'Anonymous') AS author,
         c.body,
-        c.created_at AS "createdAt"
+        c.created_at AS "createdAt",
+        CASE
+          WHEN $2::bigint IS NOT NULL
+           AND (
+             (c.user_id IS NOT NULL AND c.user_id = $2::bigint)
+             OR (s.user_id IS NOT NULL AND s.user_id = $2::bigint)
+             OR (st.user_id IS NOT NULL AND st.user_id = $2::bigint)
+           )
+          THEN true
+          ELSE false
+        END AS "canDelete"
       FROM comments c
       LEFT JOIN users u ON u.id = c.user_id
+      JOIN subthreads s ON s.id = c.subthread_id
+      JOIN superthreads st ON st.id = s.super_thread_id
       WHERE c.subthread_id = $1
       ORDER BY c.id ASC`,
-      [id],
+      [id, currentUserId],
     );
 
     return res.json({ comments });
@@ -681,6 +963,25 @@ app.post(
         return res.status(400).json({ error: "Comment body is required" });
       }
 
+      const rawParentCommentId = req.body?.parentCommentId;
+      let parentCommentId = null;
+      if (rawParentCommentId !== undefined && rawParentCommentId !== null) {
+        parentCommentId = Number(rawParentCommentId);
+        if (!Number.isSafeInteger(parentCommentId) || parentCommentId <= 0) {
+          return res.status(400).json({ error: "Invalid parent comment ID" });
+        }
+
+        const { rowCount: parentExists } = await pool.query(
+          "SELECT 1 FROM comments WHERE id = $1 AND subthread_id = $2",
+          [parentCommentId, subthreadId],
+        );
+        if (parentExists === 0) {
+          return res
+            .status(404)
+            .json({ error: "Parent comment not found in this subthread" });
+        }
+      }
+
       const { rowCount: threadExists } = await pool.query(
         "SELECT 1 FROM subthreads WHERE id = $1",
         [subthreadId],
@@ -694,20 +995,21 @@ app.post(
       const { rows } = await pool.query(
         `
         WITH inserted AS (
-          INSERT INTO comments (subthread_id, user_id, body)
-          VALUES ($1, $2, $3)
-          RETURNING id, subthread_id, user_id, body, created_at
+          INSERT INTO comments (subthread_id, user_id, body, parent_comment_id)
+          VALUES ($1, $2, $3, $4)
+          RETURNING id, subthread_id, user_id, body, parent_comment_id, created_at
         )
         SELECT
           i.id,
           i.subthread_id AS "subthreadId",
+          i.parent_comment_id AS "parentCommentId",
           COALESCE(u.username, 'Anonymous') AS author,
           i.body,
           i.created_at AS "createdAt"
         FROM inserted i
         LEFT JOIN users u ON u.id = i.user_id
         `,
-        [subthreadId, userId, body],
+        [subthreadId, userId, body, parentCommentId],
       );
 
       return res.status(201).json({ comment: rows[0] });
@@ -736,9 +1038,15 @@ app.delete(
 
       const { rows } = await pool.query(
         `
-        SELECT c.id, c.subthread_id, s.user_id AS "ownerId"
+        SELECT
+          c.id,
+          c.subthread_id,
+          c.user_id AS "commentOwnerId",
+          s.user_id AS "threadOwnerId",
+          st.user_id AS "superThreadOwnerId"
         FROM comments c
         JOIN subthreads s ON s.id = c.subthread_id
+        JOIN superthreads st ON st.id = s.super_thread_id
         WHERE c.id = $1 AND c.subthread_id = $2
         `,
         [commentId, subthreadId],
@@ -749,10 +1057,22 @@ app.delete(
         return res.status(404).json({ error: "Comment not found" });
       }
 
-      if (target.ownerId !== req.user.id) {
-        return res
-          .status(403)
-          .json({ error: "Only the subthread owner can delete comments" });
+      const userId = Number(req.user.id);
+      const isCommentOwner =
+        target.commentOwnerId !== null &&
+        Number(target.commentOwnerId) === userId;
+      const isThreadOwner =
+        target.threadOwnerId !== null &&
+        Number(target.threadOwnerId) === userId;
+      const isSuperThreadOwner =
+        target.superThreadOwnerId !== null &&
+        Number(target.superThreadOwnerId) === userId;
+
+      if (!isCommentOwner && !isThreadOwner && !isSuperThreadOwner) {
+        return res.status(403).json({
+          error:
+            "Only the comment owner, subthread owner, or superthread owner can delete comments",
+        });
       }
 
       await pool.query(
@@ -766,6 +1086,277 @@ app.delete(
     }
   },
 );
+
+app.delete("/api/subthreads/:id", requireAuth, async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const subthreadId = Number(req.params.id);
+    if (!Number.isInteger(subthreadId) || subthreadId <= 0) {
+      client.release();
+      return res.status(400).json({ error: "Invalid subthread ID" });
+    }
+
+    const { rows } = await client.query(
+      `SELECT
+         sub.id,
+         sub.user_id AS "ownerId",
+         st.user_id AS "superThreadOwnerId"
+       FROM subthreads sub
+       JOIN superthreads st ON st.id = sub.super_thread_id
+       WHERE sub.id = $1`,
+      [subthreadId],
+    );
+
+    const thread = rows[0];
+    if (!thread) {
+      client.release();
+      return res.status(404).json({ error: "Subthread not found" });
+    }
+
+    const userId = Number(req.user.id);
+    const isThreadOwner =
+      thread.ownerId !== null && Number(thread.ownerId) === userId;
+    const isSuperThreadOwner =
+      thread.superThreadOwnerId !== null &&
+      Number(thread.superThreadOwnerId) === userId;
+
+    if (!isThreadOwner && !isSuperThreadOwner) {
+      client.release();
+      return res.status(403).json({
+        error:
+          "Only the subthread owner or superthread owner can delete this thread",
+      });
+    }
+
+    await client.query("BEGIN");
+    await client.query("DELETE FROM comments WHERE subthread_id = $1", [
+      subthreadId,
+    ]);
+    await client.query("DELETE FROM subthreads WHERE id = $1", [subthreadId]);
+    await client.query("COMMIT");
+
+    return res.status(200).json({ deletedId: subthreadId });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
+
+app.delete("/api/superthreads/:id", requireAuth, async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const superthreadId = Number(req.params.id);
+    if (!Number.isInteger(superthreadId) || superthreadId <= 0) {
+      return res.status(400).json({ error: "Invalid superthread ID" });
+    }
+
+    await client.query("BEGIN");
+
+    const { rows } = await client.query(
+      `SELECT id, user_id AS "ownerId"
+       FROM superthreads
+       WHERE id = $1
+       FOR UPDATE`,
+      [superthreadId],
+    );
+
+    const thread = rows[0];
+    if (!thread) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Superthread not found" });
+    }
+
+    if (
+      thread.ownerId === null ||
+      Number(thread.ownerId) !== Number(req.user.id)
+    ) {
+      await client.query("ROLLBACK");
+      return res
+        .status(403)
+        .json({ error: "Only the superthread owner can delete this" });
+    }
+
+    await client.query(
+      `DELETE FROM comments
+       WHERE subthread_id IN (
+         SELECT id FROM subthreads WHERE super_thread_id = $1
+       )`,
+      [superthreadId],
+    );
+    await client.query("DELETE FROM subthreads WHERE super_thread_id = $1", [
+      superthreadId,
+    ]);
+    await client.query("DELETE FROM superthreads WHERE id = $1", [
+      superthreadId,
+    ]);
+
+    await client.query("COMMIT");
+    return res.status(200).json({ deletedId: superthreadId });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
+// 0. Check 2FA status & remaining recovery codes
+app.get("/api/auth/2fa/status", requireAuth, async (req, res, next) => {
+  try {
+    const { rows: userRows } = await pool.query(
+      `SELECT totp_enabled, totp_secret_enc
+       FROM users
+       WHERE id = $1`,
+      [req.user.id],
+    );
+    const user = userRows[0];
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    const { rows: countRows } = await pool.query(
+      `SELECT COUNT(*)::int AS remaining
+       FROM user_recovery_codes
+       WHERE user_id = $1 AND used_at IS NULL`,
+      [req.user.id],
+    );
+
+    return res.json({
+      enabled: Boolean(user.totp_enabled),
+      pendingEnrollment: !user.totp_enabled && Boolean(user.totp_secret_enc),
+      remainingRecoveryCodes: countRows[0]?.remaining ?? 0,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// 4. Regenerate one-time recovery codes
+app.post(
+  "/api/auth/2fa/recovery-codes/regenerate",
+  requireAuth,
+  async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      const { rows: userRows } = await client.query(
+        `SELECT totp_enabled FROM users WHERE id = $1 FOR UPDATE`,
+        [req.user.id],
+      );
+      if (!userRows[0]?.totp_enabled) {
+        return res.status(400).json({ error: "2FA is not enabled" });
+      }
+
+      const { plainCodes, hashedCodes } = await generateRecoveryCodes(8);
+
+      await client.query("BEGIN");
+      await client.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [
+        req.user.id,
+      ]);
+      for (const codeHash of hashedCodes) {
+        await client.query(
+          `INSERT INTO user_recovery_codes (user_id, code_hash) VALUES ($1, $2)`,
+          [req.user.id, codeHash],
+        );
+      }
+      await client.query("COMMIT");
+
+      return res.json({ recoveryCodes: plainCodes });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+// 5. Disable 2FA (requires password + TOTP or recovery code)
+app.post("/api/auth/2fa/disable", requireAuth, async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const password = String(req.body?.password ?? "");
+    const code = String(req.body?.code ?? "").trim();
+    if (!password || !code) {
+      return res
+        .status(400)
+        .json({ error: "Password and verification code are required" });
+    }
+
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT password_hash, totp_enabled, totp_secret_enc
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [req.user.id],
+    );
+    const user = rows[0];
+    if (!user || !user.totp_enabled || !user.totp_secret_enc) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "2FA is not enabled" });
+    }
+
+    const passwordValid = await argon2.verify(user.password_hash, password);
+    if (!passwordValid) {
+      await client.query("ROLLBACK");
+      return res.status(401).json({ error: "Invalid password" });
+    }
+
+    const secret = decryptTotpSecret(user.totp_secret_enc);
+    const totpResult = await verifyTotpCode(secret, code);
+    let codeValid = totpResult.valid;
+
+    if (!codeValid) {
+      const { rows: recoveryRows } = await client.query(
+        `SELECT id, code_hash
+         FROM user_recovery_codes
+         WHERE user_id = $1 AND used_at IS NULL
+         FOR UPDATE`,
+        [req.user.id],
+      );
+      const normalizedCode = code.toUpperCase();
+      for (const row of recoveryRows) {
+        if (await argon2.verify(row.code_hash, normalizedCode)) {
+          await client.query(
+            `UPDATE user_recovery_codes SET used_at = NOW() WHERE id = $1`,
+            [row.id],
+          );
+          codeValid = true;
+          break;
+        }
+      }
+    }
+
+    if (!codeValid) {
+      await client.query("ROLLBACK");
+      return res
+        .status(401)
+        .json({ error: "Invalid authenticator or recovery code" });
+    }
+
+    await client.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [
+      req.user.id,
+    ]);
+    await client.query(`DELETE FROM auth_2fa_challenges WHERE user_id = $1`, [
+      req.user.id,
+    ]);
+    await client.query(
+      `UPDATE users
+       SET totp_enabled = FALSE, totp_secret_enc = NULL, totp_last_step = NULL
+       WHERE id = $1`,
+      [req.user.id],
+    );
+    await client.query("COMMIT");
+
+    return res.json({ ok: true });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
 
 app.use(errorHandler);
 

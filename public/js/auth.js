@@ -3,10 +3,20 @@ const openBtn = document.getElementById("open-auth");
 const closeBtn = document.getElementById("close-auth");
 const toggleBtn = document.getElementById("toggle-auth-mode");
 const titleEl = document.getElementById("auth-title");
+const subtitleEl = document.querySelector(".auth-subtitle");
 const submitBtn = document.getElementById("auth-submit");
 const switchText = document.getElementById("auth-switch-text");
+const authSwitchEl = document.querySelector(".auth-switch");
 const authForm = document.getElementById("auth-form");
+const authErrorEl = document.getElementById("auth-error");
 const logoutBtn = document.getElementById("logout-btn");
+
+const totpForm = document.getElementById("totp-form");
+const totpInput = document.getElementById("totp-input");
+const totpLabel = document.getElementById("totp-label");
+const totpSubmitBtn = document.getElementById("totp-submit");
+const toggle2faModeBtn = document.getElementById("toggle-2fa-mode");
+const backToLoginBtn = document.getElementById("back-to-login");
 
 const emailField = document.getElementById("email-field");
 const emailInput = emailField?.querySelector("input");
@@ -14,17 +24,34 @@ const passwordInput = document.querySelector(
   '#auth-form input[name="password"]',
 );
 
-let mode = "login";
+let mode = "login"; // "login" | "signup"
+let authStep = "credentials"; // "credentials" | "totp"
+let twoFactorMode = "totp"; // "totp" | "recovery"
+let pendingChallengeToken = null;
+let dropdownListenersBound = false;
 
-function openAuth() {
-  if (!dialog.open) dialog.showModal();
-  if (window.location.hash !== "#auth") {
-    history.replaceState(null, "", "#auth");
+async function readJsonSafe(res) {
+  try {
+    return await res.json();
+  } catch {
+    return {};
   }
 }
 
-function closeAuth() {
-  if (dialog.open) dialog.close();
+function setAuthError(message = "") {
+  if (!authErrorEl) return;
+  authErrorEl.textContent = message;
+  authErrorEl.hidden = !message;
+}
+
+function resetTwoFactorState() {
+  authStep = "credentials";
+  twoFactorMode = "totp";
+  pendingChallengeToken = null;
+  totpForm?.reset();
+}
+
+function clearAuthHash() {
   if (window.location.hash === "#auth") {
     history.replaceState(
       null,
@@ -32,6 +59,22 @@ function closeAuth() {
       window.location.pathname + window.location.search,
     );
   }
+}
+
+function openAuth() {
+  if (dialog && !dialog.open) dialog.showModal();
+  if (window.location.hash !== "#auth") {
+    history.replaceState(null, "", "#auth");
+  }
+  renderAuthStepUI();
+}
+
+function closeAuth() {
+  resetTwoFactorState();
+  setAuthError("");
+  renderAuthStepUI();
+  if (dialog?.open) dialog.close();
+  clearAuthHash();
 }
 
 openBtn?.addEventListener("click", (e) => {
@@ -45,16 +88,23 @@ dialog?.addEventListener("click", (e) => {
   if (e.target === dialog) closeAuth();
 });
 
-dialog?.addEventListener("close", closeAuth);
+dialog?.addEventListener("close", () => {
+  resetTwoFactorState();
+  setAuthError("");
+  renderAuthStepUI();
+  clearAuthHash();
+});
 
 function syncAuthModeUI() {
   const isLogin = mode === "login";
-  titleEl.textContent = isLogin ? "Log In" : "Sign Up";
-  submitBtn.textContent = isLogin ? "Log In" : "Create Account";
-  switchText.textContent = isLogin
-    ? "New to LogiForum?"
-    : "Already have an account?";
-  toggleBtn.textContent = isLogin ? "Sign Up" : "Log In";
+  if (titleEl) titleEl.textContent = isLogin ? "Log In" : "Sign Up";
+  if (submitBtn) submitBtn.textContent = isLogin ? "Log In" : "Create Account";
+  if (switchText) {
+    switchText.textContent = isLogin
+      ? "New to LogiForum?"
+      : "Already have an account?";
+  }
+  if (toggleBtn) toggleBtn.textContent = isLogin ? "Sign Up" : "Log In";
 
   if (emailField && emailInput) {
     emailField.hidden = isLogin;
@@ -67,9 +117,66 @@ function syncAuthModeUI() {
   }
 }
 
+function syncTwoFactorModeUI() {
+  const isRecovery = twoFactorMode === "recovery";
+  if (totpLabel) {
+    totpLabel.innerHTML = isRecovery
+      ? 'Recovery Code <strong aria-hidden="true">*</strong>'
+      : 'Authenticator Code <strong aria-hidden="true">*</strong>';
+  }
+  if (totpInput) {
+    totpInput.value = "";
+    totpInput.inputMode = isRecovery ? "text" : "numeric";
+    totpInput.autocomplete = isRecovery ? "off" : "one-time-code";
+    totpInput.placeholder = isRecovery ? "xxxx-xxxx" : "123456";
+  }
+  if (toggle2faModeBtn) {
+    toggle2faModeBtn.textContent = isRecovery
+      ? "Use authenticator code"
+      : "Use a recovery code";
+  }
+}
+
+function renderAuthStepUI() {
+  const isTotp = authStep === "totp";
+  if (authForm) authForm.hidden = isTotp;
+  if (totpForm) totpForm.hidden = !isTotp;
+  if (authSwitchEl) authSwitchEl.hidden = isTotp;
+
+  if (isTotp) {
+    if (titleEl) titleEl.textContent = "Two-Factor Authentication";
+    if (subtitleEl) {
+      subtitleEl.textContent =
+        "Enter the 6-digit code from your authenticator app or a recovery code.";
+    }
+    syncTwoFactorModeUI();
+    totpInput?.focus();
+  } else {
+    if (subtitleEl) {
+      subtitleEl.textContent =
+        "Sign in to post superthreads and join discussions on LogiForum.";
+    }
+    syncAuthModeUI();
+  }
+}
+
 toggleBtn?.addEventListener("click", () => {
   mode = mode === "login" ? "signup" : "login";
+  setAuthError("");
   syncAuthModeUI();
+});
+
+toggle2faModeBtn?.addEventListener("click", () => {
+  twoFactorMode = twoFactorMode === "totp" ? "recovery" : "totp";
+  setAuthError("");
+  syncTwoFactorModeUI();
+  totpInput?.focus();
+});
+
+backToLoginBtn?.addEventListener("click", () => {
+  resetTwoFactorState();
+  setAuthError("");
+  renderAuthStepUI();
 });
 
 if (window.location.hash === "#auth") {
@@ -82,14 +189,21 @@ function renderAuthUI(user) {
   const profileLabel = document.querySelector(".profile-username");
 
   if (user) {
-    guestControls.hidden = true;
-    profileControls.hidden = false;
-    profileLabel.textContent = user.username;
+    if (guestControls) guestControls.hidden = true;
+    if (profileControls) profileControls.hidden = false;
+    if (profileLabel) profileLabel.textContent = user.username;
   } else {
-    guestControls.hidden = false;
-    profileControls.hidden = true;
-    profileLabel.textContent = "";
+    if (guestControls) guestControls.hidden = false;
+    if (profileControls) profileControls.hidden = true;
+    if (profileLabel) profileLabel.textContent = "";
   }
+}
+
+function completeLogin(user) {
+  authForm?.reset();
+  closeAuth();
+  renderAuthUI(user);
+  initProfileDropdown(user);
 }
 
 async function initAuth() {
@@ -99,9 +213,13 @@ async function initAuth() {
       renderAuthUI(null);
       return;
     }
-    const { user } = await res.json();
-    renderAuthUI(user);
-    initProfileDropdown(user);
+    const data = await readJsonSafe(res);
+    if (!data.user) {
+      renderAuthUI(null);
+      return;
+    }
+    renderAuthUI(data.user);
+    initProfileDropdown(data.user);
   } catch {
     renderAuthUI(null);
   }
@@ -109,49 +227,114 @@ async function initAuth() {
 
 authForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const formData = new FormData(authForm);
-  const password = formData.get("password");
-  const username = formData.get("username");
-  const email = formData.get("email");
+  setAuthError("");
+  if (submitBtn) submitBtn.disabled = true;
 
-  const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
-  const payload =
-    mode === "login"
-      ? { username, password }
-      : {
-          username,
-          email,
-          password,
-        };
+  try {
+    const formData = new FormData(authForm);
+    const password = formData.get("password");
+    const username = formData.get("username");
+    const email = formData.get("email");
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify(payload),
-  });
+    const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
+    const payload =
+      mode === "login"
+        ? { username, password }
+        : {
+            username,
+            email,
+            password,
+          };
 
-  const data = await res.json();
-  if (!res.ok) {
-    alert(data.error || "Authentication failed");
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(payload),
+    });
+
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setAuthError(data.error || "Authentication failed");
+      return;
+    }
+
+    if (mode === "login" && data.requiresTwoFactor) {
+      pendingChallengeToken = data.challengeToken;
+      authStep = "totp";
+      renderAuthStepUI();
+      return;
+    }
+
+    completeLogin(data.user);
+  } catch {
+    setAuthError("Network error while authenticating. Please try again.");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
+
+totpForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setAuthError("");
+
+  if (!pendingChallengeToken) {
+    resetTwoFactorState();
+    renderAuthStepUI();
+    setAuthError("Challenge expired. Please sign in again.");
     return;
   }
 
-  authForm.reset();
-  closeAuth();
-  renderAuthUI(data.user);
-  initProfileDropdown(data.user);
+  const rawCode = String(totpInput?.value ?? "").trim();
+  const normalizedCode =
+    twoFactorMode === "totp" ? rawCode.replace(/[\s-]/g, "") : rawCode;
+
+  if (totpSubmitBtn) totpSubmitBtn.disabled = true;
+  try {
+    const res = await fetch("/api/auth/2fa/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        challengeToken: pendingChallengeToken,
+        code: normalizedCode,
+        mode: twoFactorMode,
+      }),
+    });
+
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      if (
+        data.code === "CHALLENGE_INVALID" ||
+        data.code === "CHALLENGE_EXHAUSTED"
+      ) {
+        resetTwoFactorState();
+        renderAuthStepUI();
+        setAuthError("Verification expired. Please sign in again.");
+        return;
+      }
+      setAuthError(data.error || "Invalid verification code");
+      return;
+    }
+
+    completeLogin(data.user);
+  } catch {
+    setAuthError("Network error while verifying code. Please try again.");
+  } finally {
+    if (totpSubmitBtn) totpSubmitBtn.disabled = false;
+  }
 });
 
 logoutBtn?.addEventListener("click", async () => {
-  await fetch("/api/auth/logout", {
-    method: "POST",
-    credentials: "same-origin",
-  });
-  renderAuthUI(null);
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+  } finally {
+    renderAuthUI(null);
+  }
 });
-
-let dropdownListenersBound = false;
 
 function initProfileDropdown(user) {
   const menuWrapper = document.querySelector("[data-profile-menu]");
@@ -163,7 +346,7 @@ function initProfileDropdown(user) {
   const avatarEl = menuWrapper.querySelector("[data-profile-avatar]");
   const initialEl = menuWrapper.querySelector("[data-profile-initial]");
 
-  usernameEl.textContent = user.username;
+  if (usernameEl) usernameEl.textContent = user.username;
 
   if (initialEl) {
     initialEl.textContent = user.username.charAt(0).toUpperCase();
@@ -185,13 +368,13 @@ function initProfileDropdown(user) {
   dropdownListenersBound = true;
 
   function setOpen(open) {
-    dropdown.hidden = !open;
-    trigger.setAttribute("aria-expanded", String(open));
+    if (dropdown) dropdown.hidden = !open;
+    trigger?.setAttribute("aria-expanded", String(open));
   }
 
-  trigger.addEventListener("click", (event) => {
+  trigger?.addEventListener("click", (event) => {
     event.stopPropagation();
-    const isOpen = !dropdown.hidden;
+    const isOpen = dropdown ? !dropdown.hidden : false;
     setOpen(!isOpen);
   });
 
@@ -202,10 +385,11 @@ function initProfileDropdown(user) {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !dropdown.hidden) {
+    if (event.key === "Escape" && dropdown && !dropdown.hidden) {
       setOpen(false);
-      trigger.focus();
+      trigger?.focus();
     }
   });
 }
+
 initAuth();

@@ -170,6 +170,7 @@ body {
   border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.75rem;
 }
 
@@ -180,6 +181,34 @@ body {
   font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.thread-delete-btn {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 139, 130, 0.35);
+  background: rgba(242, 139, 130, 0.1);
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.thread-delete-btn:hover:not(:disabled),
+.thread-delete-btn:focus-visible:not(:disabled) {
+  background: rgba(242, 139, 130, 0.2);
+  border-color: var(--danger);
+  outline: none;
+}
+
+.thread-delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Comments Section & Composer */
@@ -293,13 +322,100 @@ body {
 
 .comment-node {
   position: relative;
-  padding-left: 0.95rem;
+}
+
+.comment-card {
+  min-width: 0;
+  padding: 0.15rem 0 0.4rem;
+}
+
+.comment-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0 0.65rem;
+  padding-left: 1rem;
   border-left: 2px solid var(--thread-line);
   transition: border-color 0.15s ease;
 }
 
-.comment-node:hover {
+.comment-children:hover {
   border-left-color: var(--thread-line-hover);
+}
+
+.comment-children > .comment-node::before {
+  position: absolute;
+  top: 1rem;
+  left: -1rem;
+  width: 0.9rem;
+  border-top: 2px solid var(--thread-line);
+  content: "";
+}
+
+.comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.comment-reply-btn,
+.reply-cancel-btn {
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comment-reply-btn:hover,
+.comment-reply-btn:focus-visible,
+.reply-cancel-btn:hover,
+.reply-cancel-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--accent);
+  outline: none;
+}
+
+.reply-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.reply-composer textarea {
+  width: 100%;
+  min-height: 68px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.reply-composer textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.reply-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.reply-composer-actions .composer-hint {
+  margin-right: auto;
 }
 
 .comment-header {
@@ -341,45 +457,18 @@ body {
   font-weight: 700;
   letter-spacing: 0.03em;
 }
-
-.comment-time {
-  color: var(--text-muted);
-}
-
-.comment-body {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 0.94rem;
-  color: var(--text-secondary);
-  line-height: 1.55;
-}
-
-.empty-comments {
-  margin: 0.5rem 0 0;
-  padding: 1.5rem 1rem;
-  text-align: center;
-  border-radius: 12px;
-  background: var(--bg-elevated);
-  border: 1px dashed var(--border-subtle);
-  color: var(--text-muted);
-  font-size: 0.92rem;
-}
-
 .comment-delete-btn {
   margin-left: auto;
-  padding: 0.12rem 0.5rem;
+  padding: 0.15rem 0.55rem;
   border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
+  border: 1px solid rgba(242, 139, 130, 0.35);
+  background: rgba(242, 139, 130, 0.1);
+  color: var(--danger);
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
-  line-height: 1.4;
   cursor: pointer;
   transition:
-    color 0.15s ease,
     background 0.15s ease,
     border-color 0.15s ease,
     opacity 0.15s ease;
@@ -387,9 +476,8 @@ body {
 
 .comment-delete-btn:hover:not(:disabled),
 .comment-delete-btn:focus-visible:not(:disabled) {
-  color: var(--danger);
-  background: rgba(242, 139, 130, 0.12);
-  border-color: rgba(242, 139, 130, 0.35);
+  background: rgba(242, 139, 130, 0.2);
+  border-color: var(--danger);
   outline: none;
 }
 

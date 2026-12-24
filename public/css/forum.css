@@ -59,6 +59,7 @@ body {
   font-weight: 700;
   margin: 0;
 }
+
 .logo-link {
   color: inherit;
   text-decoration: none;
@@ -67,6 +68,7 @@ body {
 .search-bar {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   border-radius: 9999px;
   background-color: var(--gray-5);
   flex: 1;
@@ -76,6 +78,24 @@ body {
   margin: 0 auto;
 }
 
+.search-bar:focus-within {
+  outline: 1px solid var(--my-light-turquoise);
+}
+
+.search-scope-pill {
+  flex: 0 1 auto;
+  max-width: 12rem;
+  overflow: hidden;
+  padding: 0.3rem 0.65rem;
+  border-radius: 9999px;
+  background: rgba(100, 191, 200, 0.16);
+  color: var(--my-light-turquoise);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .search-icon {
   width: 20px;
   height: 20px;
@@ -83,11 +103,12 @@ body {
 }
 
 .search-input {
+  flex: 1;
+  min-width: 0;
   background: transparent;
   outline: none;
   border: none;
   text-align: left;
-  padding-left: 12px;
   width: 100%;
   height: 100%;
   font-size: 1rem;
@@ -102,8 +123,25 @@ body {
   text-align: left;
 }
 
-.search-input:not(:focus):placeholder-shown {
-  text-align: center;
+.search-submit {
+  flex-shrink: 0;
+  border: 0;
+  padding: 0.35rem 0.6rem;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--my-light-turquoise);
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-submit:hover {
+  background: rgba(100, 191, 200, 0.16);
+}
+
+.search-submit:focus-visible {
+  background: rgba(100, 191, 200, 0.16);
+  outline: 2px solid var(--my-light-turquoise);
+  outline-offset: 2px;
 }
 
 .main-content {
@@ -116,15 +154,161 @@ body {
   width: 260px;
   flex-shrink: 0;
   border-right: 1px solid var(--gray-5);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 8px;
+}
+
+.sidebar-header .sidebar-heading {
+  margin: 0;
+  padding: 0;
+}
+
+.superthread-search-input {
+  display: block;
+  width: calc(100% - 1rem);
+  margin: 0 0.5rem 0.65rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--gray-7);
+  border-radius: 6px;
+  outline: none;
+  background: var(--gray-5);
+  color: #faf9f9;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.superthread-search-input::placeholder {
+  color: var(--gray-b);
+}
+
+.superthread-search-input:focus {
+  border-color: var(--my-light-turquoise);
+}
+
+.superthread-search-empty {
+  margin: 0 0.5rem 0.75rem;
+  color: var(--gray-b);
+  font-size: 0.82rem;
+}
+
+.new-superthread-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--gray-7);
+  background: transparent;
+  color: var(--my-light-turquoise);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.new-superthread-btn:hover:not(:disabled),
+.new-superthread-btn:focus-visible:not(:disabled) {
+  background: rgba(100, 191, 200, 0.14);
+  border-color: var(--my-light-turquoise);
+  color: #faf9f9;
+  outline: none;
+}
+
+.new-superthread-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.new-superthread-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0 0.5rem 0.65rem;
+  padding: 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--gray-7);
+}
+
+.new-superthread-input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--gray-7);
+  background: var(--gray-5);
+  color: #faf9f9;
+  font-family: inherit;
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.new-superthread-input:focus {
+  border-color: var(--my-light-turquoise);
+}
+
+.new-superthread-input::placeholder {
+  color: var(--gray-b);
+}
+
+.new-superthread-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.new-superthread-actions .new-superthread-submit {
+  flex: 1;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.new-superthread-actions .ghost-btn {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.new-superthread-error {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #f28b82;
 }
 
 .superthread-list {
   list-style: none;
-  padding: 0;
+  padding: 0 0.5rem 0.75rem;
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.superthread-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 8px;
+}
+
+.superthread-row[hidden],
+.superthread-search-empty[hidden] {
+  display: none;
+}
+
+.superthread-row .superthread-item {
+  flex: 1;
+  min-width: 0;
 }
 
 .superthread-item {
@@ -214,6 +398,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.post-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .post-topic {
@@ -336,6 +527,7 @@ button:hover {
   color: var(--gray-b);
   border: 1px solid var(--gray-7);
 }
+
 .superthread-input-row {
   display: flex;
   align-items: center;
@@ -369,4 +561,87 @@ button:hover {
 #superthread-match-status[data-state="unmatched"]::before {
   content: "✕";
   color: #ef4444;
+}
+
+.superthread-delete-btn,
+.post-delete-btn {
+  background: rgba(242, 139, 130, 0.12);
+  color: #f28b82;
+  border: 1px solid rgba(242, 139, 130, 0.35);
+  font-weight: 600;
+  flex-shrink: 0;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.superthread-delete-btn {
+  opacity: 0;
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 9999px;
+  font-size: 0.95rem;
+  line-height: 1;
+  margin-right: 0.25rem;
+}
+
+.superthread-row:hover .superthread-delete-btn,
+.superthread-delete-btn:focus-visible,
+.superthread-delete-btn:disabled {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.post-delete-btn {
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+}
+
+.superthread-delete-btn:hover:not(:disabled),
+.superthread-delete-btn:focus-visible:not(:disabled),
+.post-delete-btn:hover:not(:disabled),
+.post-delete-btn:focus-visible:not(:disabled) {
+  opacity: 1;
+  background: rgba(242, 139, 130, 0.22);
+  border-color: #f28b82;
+}
+
+.superthread-delete-btn:disabled,
+.post-delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.empty-feed-state {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+  padding: 2.25rem 1.75rem;
+  border-radius: 12px;
+  background-color: var(--gray-5);
+  border: 1px dashed var(--gray-7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.empty-feed-state h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #faf9f9;
+}
+
+.empty-feed-state p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--gray-b);
+}
+
+.empty-feed-cta {
+  margin-top: 0.35rem;
+  border-radius: 9999px;
 }

@@ -113,9 +113,258 @@
             </button>
           </div>
         </form>
+
+        <hr class="divider" />
+
+        <section
+          id="two-factor-section"
+          class="settings-section tfa-section"
+          aria-labelledby="tfa-heading"
+        >
+          <div class="tfa-header">
+            <div>
+              <h2 id="tfa-heading" class="section-title">
+                Two-Factor Authentication (TOTP)
+              </h2>
+              <p class="field-hint">
+                Protect your account with an authenticator app and single-use
+                recovery codes.
+              </p>
+            </div>
+            <span
+              id="tfa-status-badge"
+              class="tfa-badge tfa-badge--off"
+              data-state="disabled"
+            >
+              Disabled
+            </span>
+          </div>
+
+          <div id="tfa-alert" class="tfa-alert" role="alert" hidden></div>
+
+          <!-- State 1: 2FA Disabled -->
+          <div id="tfa-disabled-panel" class="tfa-panel">
+            <p class="tfa-copy">
+              Add a second verification step using Google Authenticator, Authy,
+              1Password, or Bitwarden.
+            </p>
+            <div class="tfa-actions">
+              <button type="button" id="tfa-start-btn" class="btn primary">
+                Enable 2FA
+              </button>
+            </div>
+          </div>
+
+          <!-- State 2: Enrollment / QR Setup -->
+          <div id="tfa-setup-panel" class="tfa-panel" hidden>
+            <ol class="tfa-steps">
+              <li>Scan the QR code below with your authenticator app.</li>
+              <li>
+                Enter the 6-digit code shown in your app to confirm enrollment.
+              </li>
+            </ol>
+
+            <div class="tfa-qr-grid">
+              <div class="tfa-qr-box">
+                <img
+                  id="tfa-qr-img"
+                  class="tfa-qr-img"
+                  alt="Authenticator QR code"
+                  hidden
+                />
+                <canvas
+                  id="tfa-qr-canvas"
+                  class="tfa-qr-canvas"
+                  width="192"
+                  height="192"
+                  hidden
+                ></canvas>
+                <div id="tfa-otpauth-fallback" class="tfa-otpauth-box" hidden>
+                  <span class="tfa-meta-label">otpauth URI</span>
+                  <code id="tfa-otpauth-uri" class="tfa-code-inline"></code>
+                </div>
+              </div>
+
+              <div class="tfa-secret-meta">
+                <div class="field-group">
+                  <span class="tfa-meta-label">Manual Setup Key (Base32)</span>
+                  <div class="tfa-copy-row">
+                    <code id="tfa-secret-text" class="tfa-secret-code"></code>
+                    <button
+                      type="button"
+                      id="tfa-copy-secret-btn"
+                      class="btn secondary tfa-btn-sm"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+                <p class="field-hint">
+                  Keep this secret private. Your encrypted seed is stored on the
+                  server after verification.
+                </p>
+              </div>
+            </div>
+
+            <form id="tfa-verify-form" class="tfa-verify-form" novalidate>
+              <div class="field-group">
+                <label for="tfa-verify-code" class="field-label"
+                  >Verification Code</label
+                >
+                <input
+                  id="tfa-verify-code"
+                  name="code"
+                  type="text"
+                  class="text-input tfa-code-input"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="12"
+                  placeholder="123456"
+                  required
+                />
+              </div>
+              <div class="tfa-actions">
+                <button type="submit" id="tfa-verify-btn" class="btn primary">
+                  Verify &amp; Activate
+                </button>
+                <button
+                  type="button"
+                  id="tfa-cancel-setup-btn"
+                  class="btn ghost"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- State 3: Recovery Codes Revealed (One-Time Gate) -->
+          <div id="tfa-recovery-panel" class="tfa-panel" hidden>
+            <div class="tfa-warning-box">
+              <strong>Save these recovery codes now.</strong> Each code can be
+              used once if you lose access to your authenticator app. They will
+              not be shown again after you confirm.
+            </div>
+
+            <ul id="tfa-recovery-list" class="tfa-recovery-grid"></ul>
+
+            <div class="tfa-actions">
+              <button
+                type="button"
+                id="tfa-copy-codes-btn"
+                class="btn secondary"
+              >
+                Copy Codes
+              </button>
+              <button
+                type="button"
+                id="tfa-download-codes-btn"
+                class="btn secondary"
+              >
+                Download .txt
+              </button>
+            </div>
+
+            <label class="tfa-confirm-check">
+              <input type="checkbox" id="tfa-saved-checkbox" />
+              <span>I have saved my recovery codes in a safe place.</span>
+            </label>
+
+            <div class="tfa-actions">
+              <button
+                type="button"
+                id="tfa-finish-setup-btn"
+                class="btn primary"
+                disabled
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          <!-- State 4: 2FA Enabled -->
+          <div id="tfa-enabled-panel" class="tfa-panel" hidden>
+            <p class="tfa-copy">
+              Two-factor authentication is active on your account.
+            </p>
+            <div class="tfa-meta-line">
+              <span>Remaining recovery codes:</span>
+              <strong id="tfa-remaining-codes">0</strong>
+            </div>
+
+            <div class="tfa-actions">
+              <button
+                type="button"
+                id="tfa-regen-codes-btn"
+                class="btn secondary"
+              >
+                Regenerate Recovery Codes
+              </button>
+              <button
+                type="button"
+                id="tfa-toggle-disable-btn"
+                class="btn danger-outline"
+              >
+                Disable 2FA
+              </button>
+            </div>
+
+            <form
+              id="tfa-disable-form"
+              class="tfa-disable-form"
+              hidden
+              novalidate
+            >
+              <div class="field-group">
+                <label for="tfa-disable-password" class="field-label"
+                  >Current Password</label
+                >
+                <input
+                  id="tfa-disable-password"
+                  name="password"
+                  type="password"
+                  class="text-input"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <div class="field-group">
+                <label for="tfa-disable-code" class="field-label"
+                  >Authenticator or Recovery Code</label
+                >
+                <input
+                  id="tfa-disable-code"
+                  name="code"
+                  type="text"
+                  class="text-input"
+                  autocomplete="one-time-code"
+                  placeholder="123456 or recovery code"
+                  required
+                />
+              </div>
+              <div class="tfa-actions">
+                <button
+                  type="submit"
+                  id="tfa-disable-submit-btn"
+                  class="btn danger"
+                >
+                  Confirm Disable 2FA
+                </button>
+                <button
+                  type="button"
+                  id="tfa-cancel-disable-btn"
+                  class="btn ghost"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
       </section>
     </main>
 
     <script type="module" src="/js/settings.js"></script>
+    <script type="module" src="/js/auth.js"></script>
   </body>
 </html>

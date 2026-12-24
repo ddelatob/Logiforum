@@ -211,6 +211,8 @@
             Sign in to post superthreads and join discussions on LogiForum.
           </p>
 
+          <p id="auth-error" class="auth-error" role="alert" hidden></p>
+
           <form id="auth-form" class="auth-form">
             <label class="auth-field">
               <span>Username <strong aria-hidden="true">*</strong></span>
@@ -251,6 +253,40 @@
             >
               Log In
             </button>
+          </form>
+
+          <form id="totp-form" class="auth-form" hidden>
+            <label class="auth-field">
+              <span id="totp-label"
+                >Authenticator Code <strong aria-hidden="true">*</strong></span
+              >
+              <input
+                id="totp-input"
+                type="text"
+                name="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                required
+                placeholder="123456"
+              />
+            </label>
+
+            <button
+              type="submit"
+              class="btn primary auth-submit"
+              id="totp-submit"
+            >
+              Verify Code
+            </button>
+
+            <div class="auth-2fa-actions">
+              <button type="button" class="auth-link" id="toggle-2fa-mode">
+                Use a recovery code
+              </button>
+              <button type="button" class="auth-link" id="back-to-login">
+                Back to Log In
+              </button>
+            </div>
           </form>
 
           <p class="auth-switch">

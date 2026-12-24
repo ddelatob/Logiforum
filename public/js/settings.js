@@ -1,253 +1,589 @@
-const statusBanner = document.querySelector("#status-banner");
-const logoutBtn = document.querySelector("#logout-btn");
+const statusBanner = document.getElementById("status-banner");
 
-const avatarForm = document.querySelector("#avatar-form");
-const avatarInput = document.querySelector("#avatar-input");
-const uploadAvatarBtn = document.querySelector("#upload-avatar-btn");
-const avatarInitial = document.querySelector("#avatar-initial");
-const avatarPreview = document.querySelector("#avatar-preview");
+// Avatar elements
+const avatarForm = document.getElementById("avatar-form");
+const avatarInput = document.getElementById("avatar-input");
+const avatarPreview = document.getElementById("avatar-preview");
+const avatarInitial = document.getElementById("avatar-initial");
+const uploadAvatarBtn = document.getElementById("upload-avatar-btn");
 
-const profileForm = document.querySelector("#profile-form");
-const usernameInput = document.querySelector("#username-input");
-const emailInput = document.querySelector("#email-input");
-const saveProfileBtn = document.querySelector("#save-profile-btn");
+// Profile elements
+const profileForm = document.getElementById("profile-form");
+const usernameInput = document.getElementById("username-input");
+const emailInput = document.getElementById("email-input");
+const saveProfileBtn = document.getElementById("save-profile-btn");
 
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
-const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+// Logout
+const logoutBtn = document.getElementById("logout-btn");
+
+// 2FA elements
+const sectionEl = document.getElementById("two-factor-section");
+const badgeEl = document.getElementById("tfa-status-badge");
+const alertEl = document.getElementById("tfa-alert");
+
+const disabledPanel = document.getElementById("tfa-disabled-panel");
+const setupPanel = document.getElementById("tfa-setup-panel");
+const recoveryPanel = document.getElementById("tfa-recovery-panel");
+const enabledPanel = document.getElementById("tfa-enabled-panel");
+
+const startBtn = document.getElementById("tfa-start-btn");
+const cancelSetupBtn = document.getElementById("tfa-cancel-setup-btn");
+const qrImgEl = document.getElementById("tfa-qr-img");
+const qrCanvasEl = document.getElementById("tfa-qr-canvas");
+const otpauthFallbackEl = document.getElementById("tfa-otpauth-fallback");
+const otpauthUriEl = document.getElementById("tfa-otpauth-uri");
+const secretTextEl = document.getElementById("tfa-secret-text");
+const copySecretBtn = document.getElementById("tfa-copy-secret-btn");
+
+const verifyForm = document.getElementById("tfa-verify-form");
+const verifyCodeInput = document.getElementById("tfa-verify-code");
+const verifyBtn = document.getElementById("tfa-verify-btn");
+
+const recoveryListEl = document.getElementById("tfa-recovery-list");
+const copyCodesBtn = document.getElementById("tfa-copy-codes-btn");
+const downloadCodesBtn = document.getElementById("tfa-download-codes-btn");
+const savedCheckbox = document.getElementById("tfa-saved-checkbox");
+const finishSetupBtn = document.getElementById("tfa-finish-setup-btn");
+
+const remainingCodesEl = document.getElementById("tfa-remaining-codes");
+const regenCodesBtn = document.getElementById("tfa-regen-codes-btn");
+const toggleDisableBtn = document.getElementById("tfa-toggle-disable-btn");
+const disableForm = document.getElementById("tfa-disable-form");
+const disablePasswordInput = document.getElementById("tfa-disable-password");
+const disableCodeInput = document.getElementById("tfa-disable-code");
+const disableSubmitBtn = document.getElementById("tfa-disable-submit-btn");
+const cancelDisableBtn = document.getElementById("tfa-cancel-disable-btn");
 
 let currentUser = null;
-let objectUrl = null;
+let pendingAvatarObjectUrl = null;
 
-function setStatus(message, type = "info") {
+let statusState = {
+  enabled: false,
+  pendingEnrollment: false,
+  remainingRecoveryCodes: 0,
+};
+let pendingRecoveryCodes = [];
+let viewState = "disabled"; // "disabled" | "setup" | "recovery" | "enabled"
+
+async function readJsonSafe(res) {
+  try {
+    return await res.json();
+  } catch {
+    return {};
+  }
+}
+
+function setBanner(message = "", type = "info") {
   if (!statusBanner) return;
   statusBanner.textContent = message;
-  statusBanner.className = "status-banner";
+  statusBanner.classList.remove("error", "success");
   if (type === "error" || type === "success") {
     statusBanner.classList.add(type);
   }
-  statusBanner.hidden = false;
+  statusBanner.hidden = !message;
 }
 
-function clearStatus() {
-  if (!statusBanner) return;
-  statusBanner.textContent = "";
-  statusBanner.className = "status-banner";
-  statusBanner.hidden = true;
-}
-
-function revokeObjectUrl() {
-  if (objectUrl) {
-    URL.revokeObjectURL(objectUrl);
-    objectUrl = null;
+function revokePendingAvatarUrl() {
+  if (pendingAvatarObjectUrl) {
+    URL.revokeObjectURL(pendingAvatarObjectUrl);
+    pendingAvatarObjectUrl = null;
   }
 }
 
-function renderAvatar(user, tempPreviewUrl = null) {
-  const letter = (user?.username || "?").charAt(0).toUpperCase() || "?";
+function renderAvatar(user, overrideSrc = null) {
+  const name = user?.username || "";
   if (avatarInitial) {
-    avatarInitial.textContent = letter;
+    avatarInitial.textContent = name ? name.charAt(0).toUpperCase() : "?";
   }
 
-  if (!avatarPreview || !avatarInitial) return;
+  const src =
+    overrideSrc ||
+    (user?.avatarFilename
+      ? `/api/avatars/${encodeURIComponent(user.avatarFilename)}?v=${Date.now()}`
+      : null);
 
-  if (tempPreviewUrl) {
-    avatarPreview.src = tempPreviewUrl;
+  if (avatarPreview && src) {
+    avatarPreview.src = src;
     avatarPreview.hidden = false;
-    avatarInitial.hidden = true;
-    return;
-  }
-
-  const avatarFilename = user?.avatarFilename || user?.avatar_filename;
-  if (avatarFilename) {
-    avatarPreview.src = `/api/avatars/${encodeURIComponent(avatarFilename)}?v=${Date.now()}`;
-    avatarPreview.hidden = false;
-    avatarInitial.hidden = true;
-  } else {
+    if (avatarInitial) avatarInitial.hidden = true;
+  } else if (avatarPreview) {
     avatarPreview.removeAttribute("src");
     avatarPreview.hidden = true;
-    avatarInitial.hidden = false;
+    if (avatarInitial) avatarInitial.hidden = false;
   }
 }
 
-if (avatarPreview && avatarInitial) {
-  avatarPreview.addEventListener("error", () => {
-    avatarPreview.removeAttribute("src");
-    avatarPreview.hidden = true;
-    avatarInitial.hidden = false;
-  });
-}
-
-function populateForm(user) {
+function hydrateProfile(user) {
   currentUser = user;
+  if (!user) return;
   if (usernameInput) usernameInput.value = user.username ?? "";
   if (emailInput) emailInput.value = user.email ?? "";
   renderAvatar(user);
 }
 
-async function loadCurrentUser() {
+async function loadProfile() {
   try {
-    const res = await fetch("/api/auth/me", {
-      cache: "no-store",
-    });
-
+    let res = await fetch("/api/profile", { credentials: "same-origin" });
+    if (res.status === 404) {
+      res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    }
     if (!res.ok) {
-      window.location.replace("/");
+      setBanner("Please log in to view and edit your profile.", "error");
       return;
     }
-
-    const data = await res.json();
-    if (!data?.user) {
-      window.location.replace("/");
+    const data = await readJsonSafe(res);
+    if (!data.user) {
+      setBanner("Please log in to view and edit your profile.", "error");
       return;
     }
-
-    populateForm(data.user);
-  } catch (err) {
-    console.error("Failed to verify session:", err);
-    setStatus(
-      "Could not verify your session. Please refresh or sign in again.",
-      "error",
-    );
+    hydrateProfile(data.user);
+  } catch {
+    setBanner("Unable to load profile details.", "error");
   }
 }
 
-// Local image preview + validation before upload
 avatarInput?.addEventListener("change", () => {
-  clearStatus();
-  revokeObjectUrl();
-
+  revokePendingAvatarUrl();
   const file = avatarInput.files?.[0];
   if (!file) {
     if (uploadAvatarBtn) uploadAvatarBtn.disabled = true;
     renderAvatar(currentUser);
     return;
   }
-
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    avatarInput.value = "";
-    if (uploadAvatarBtn) uploadAvatarBtn.disabled = true;
-    renderAvatar(currentUser);
-    setStatus("Please select a PNG, JPG, or WebP image.", "error");
-    return;
-  }
-
-  if (file.size > MAX_AVATAR_BYTES) {
-    avatarInput.value = "";
-    if (uploadAvatarBtn) uploadAvatarBtn.disabled = true;
-    renderAvatar(currentUser);
-    setStatus("Avatar must be 2 MB or smaller.", "error");
-    return;
-  }
-
-  objectUrl = URL.createObjectURL(file);
-  renderAvatar(currentUser, objectUrl);
+  pendingAvatarObjectUrl = URL.createObjectURL(file);
+  renderAvatar(currentUser, pendingAvatarObjectUrl);
   if (uploadAvatarBtn) uploadAvatarBtn.disabled = false;
 });
 
-// Upload avatar image via multipart FormData
-avatarForm?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  clearStatus();
-
+avatarForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
   const file = avatarInput?.files?.[0];
-  if (!file) {
-    setStatus("Choose an image first.", "error");
-    return;
-  }
+  if (!file) return;
 
-  const formData = new FormData();
-  formData.append("avatar", file);
-
+  setBanner("");
   if (uploadAvatarBtn) uploadAvatarBtn.disabled = true;
 
   try {
+    const body = new FormData();
+    body.append("avatar", file);
+
     const res = await fetch("/api/profile/avatar", {
       method: "POST",
-      body: formData,
+      credentials: "same-origin",
+      body,
     });
-
-    const data = await res.json().catch(() => ({}));
+    const data = await readJsonSafe(res);
     if (!res.ok) {
-      throw new Error(data.error || "Failed to upload avatar.");
+      setBanner(data.error || "Failed to upload avatar.", "error");
+      if (uploadAvatarBtn) uploadAvatarBtn.disabled = false;
+      return;
     }
 
-    revokeObjectUrl();
-    if (avatarInput) avatarInput.value = "";
-
-    const updatedFilename =
-      data.avatarFilename ??
-      data.avatar_filename ??
-      data.user?.avatarFilename ??
-      data.user?.avatar_filename;
-
-    currentUser = {
-      ...currentUser,
-      ...(data.user ?? {}),
-      ...(updatedFilename ? { avatarFilename: updatedFilename } : {}),
-    };
-
-    renderAvatar(currentUser);
-    setStatus("Avatar updated.", "success");
-  } catch (err) {
+    revokePendingAvatarUrl();
+    avatarInput.value = "";
+    if (data.user) {
+      hydrateProfile(data.user);
+    } else if (currentUser && data.avatarFilename) {
+      currentUser.avatarFilename = data.avatarFilename;
+      renderAvatar(currentUser);
+    }
+    setBanner("Avatar updated.", "success");
+  } catch {
+    setBanner("Network error while uploading avatar.", "error");
     if (uploadAvatarBtn) uploadAvatarBtn.disabled = false;
-    setStatus(err.message || "Failed to upload avatar.", "error");
   }
 });
 
-// Save profile details (username & email) via PATCH
-profileForm?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  clearStatus();
-
-  const username = usernameInput?.value.trim() ?? "";
-  const email = emailInput?.value.trim() ?? "";
-
-  if (username.length < 3 || username.length > 32) {
-    setStatus("Username must be between 3 and 32 characters.", "error");
-    return;
-  }
-
-  if (!email) {
-    setStatus("Email is required.", "error");
-    return;
-  }
-
+profileForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setBanner("");
   if (saveProfileBtn) saveProfileBtn.disabled = true;
 
   try {
+    const payload = {
+      username: usernameInput?.value?.trim() ?? "",
+      email: emailInput?.value?.trim() ?? "",
+    };
+
     const res = await fetch("/api/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, email }),
+      credentials: "same-origin",
+      body: JSON.stringify(payload),
     });
-
-    const data = await res.json().catch(() => ({}));
+    const data = await readJsonSafe(res);
     if (!res.ok) {
-      throw new Error(data.error || "Failed to save profile changes.");
+      setBanner(data.error || "Failed to update profile.", "error");
+      return;
     }
 
-    const updatedUser = data.user ?? { ...currentUser, username, email };
-    populateForm(updatedUser);
-    setStatus("Profile details saved.", "success");
-  } catch (err) {
-    setStatus(err.message || "Failed to save profile changes.", "error");
+    if (data.user) hydrateProfile(data.user);
+    setBanner("Profile changes saved.", "success");
+  } catch {
+    setBanner("Network error while saving profile.", "error");
   } finally {
     if (saveProfileBtn) saveProfileBtn.disabled = false;
   }
 });
 
-// Log out via POST /api/auth/logout
 logoutBtn?.addEventListener("click", async () => {
   try {
-    await fetch("/api/auth/logout", { method: "POST" });
-  } catch (err) {
-    console.error("Logout failed:", err);
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
   } finally {
-    revokeObjectUrl();
-    window.location.replace("/");
+    window.location.assign("/");
   }
 });
 
-window.addEventListener("beforeunload", revokeObjectUrl);
+// --- 2FA Section ---
 
-loadCurrentUser();
+function setAlert(message = "") {
+  if (!alertEl) return;
+  alertEl.textContent = message;
+  alertEl.hidden = !message;
+}
+
+function setBadge(state) {
+  if (!badgeEl) return;
+  badgeEl.classList.remove(
+    "tfa-badge--off",
+    "tfa-badge--pending",
+    "tfa-badge--on",
+  );
+  badgeEl.dataset.state = state;
+
+  if (state === "enabled") {
+    badgeEl.textContent = "Enabled";
+    badgeEl.classList.add("tfa-badge--on");
+  } else if (state === "pending") {
+    badgeEl.textContent = "Pending Verification";
+    badgeEl.classList.add("tfa-badge--pending");
+  } else {
+    badgeEl.textContent = "Disabled";
+    badgeEl.classList.add("tfa-badge--off");
+  }
+}
+
+function renderPanels() {
+  if (disabledPanel) disabledPanel.hidden = viewState !== "disabled";
+  if (setupPanel) setupPanel.hidden = viewState !== "setup";
+  if (recoveryPanel) recoveryPanel.hidden = viewState !== "recovery";
+  if (enabledPanel) enabledPanel.hidden = viewState !== "enabled";
+
+  if (viewState === "recovery") {
+    setBadge("pending");
+  } else if (statusState.enabled) {
+    setBadge("enabled");
+  } else if (statusState.pendingEnrollment) {
+    setBadge("pending");
+  } else {
+    setBadge("disabled");
+  }
+
+  if (remainingCodesEl) {
+    remainingCodesEl.textContent = String(statusState.remainingRecoveryCodes);
+  }
+}
+
+function renderQr({ qrDataUrl, otpauthUri }) {
+  if (qrImgEl) {
+    qrImgEl.hidden = true;
+    qrImgEl.removeAttribute("src");
+  }
+  if (qrCanvasEl) {
+    qrCanvasEl.hidden = true;
+  }
+  if (otpauthFallbackEl) {
+    otpauthFallbackEl.hidden = true;
+  }
+
+  if (qrDataUrl && qrImgEl) {
+    qrImgEl.src = qrDataUrl;
+    qrImgEl.hidden = false;
+    return;
+  }
+
+  if (otpauthUri && otpauthUriEl && otpauthFallbackEl) {
+    otpauthUriEl.textContent = otpauthUri;
+    otpauthFallbackEl.hidden = false;
+  }
+}
+
+function renderRecoveryCodes(codes) {
+  pendingRecoveryCodes = Array.isArray(codes) ? codes : [];
+  if (!recoveryListEl) return;
+  recoveryListEl.replaceChildren();
+
+  for (const code of pendingRecoveryCodes) {
+    const li = document.createElement("li");
+    li.className = "tfa-recovery-code";
+    li.textContent = code;
+    recoveryListEl.appendChild(li);
+  }
+
+  if (savedCheckbox) savedCheckbox.checked = false;
+  if (finishSetupBtn) finishSetupBtn.disabled = true;
+}
+
+async function copyText(text, button, defaultLabel) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (button) {
+      button.textContent = "Copied";
+      window.setTimeout(() => {
+        button.textContent = defaultLabel;
+      }, 1500);
+    }
+  } catch {
+    setAlert("Could not copy to clipboard. Select and copy manually.");
+  }
+}
+
+async function fetchStatus() {
+  setAlert("");
+  try {
+    const res = await fetch("/api/auth/2fa/status", {
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      if (sectionEl) sectionEl.hidden = true;
+      return;
+    }
+
+    const data = await readJsonSafe(res);
+    statusState = {
+      enabled: Boolean(data.enabled),
+      pendingEnrollment: Boolean(data.pendingEnrollment),
+      remainingRecoveryCodes: Number(data.remainingRecoveryCodes ?? 0),
+    };
+
+    if (viewState !== "recovery") {
+      if (statusState.enabled) {
+        viewState = "enabled";
+      } else if (statusState.pendingEnrollment) {
+        viewState = "setup";
+      } else {
+        viewState = "disabled";
+      }
+    }
+
+    renderPanels();
+  } catch {
+    setAlert("Unable to load 2FA status.");
+  }
+}
+
+startBtn?.addEventListener("click", async () => {
+  setAlert("");
+  startBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/auth/2fa/setup", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setAlert(data.error || "Could not start 2FA enrollment.");
+      return;
+    }
+
+    if (secretTextEl) {
+      secretTextEl.textContent = data.secret || data.manualSecret || "";
+    }
+    renderQr({
+      qrDataUrl: data.qrDataUrl,
+      otpauthUri: data.otpauthUri,
+    });
+
+    verifyForm?.reset();
+    statusState.pendingEnrollment = true;
+    viewState = "setup";
+    renderPanels();
+    verifyCodeInput?.focus();
+  } finally {
+    startBtn.disabled = false;
+  }
+});
+
+cancelSetupBtn?.addEventListener("click", () => {
+  setAlert("");
+  verifyForm?.reset();
+  statusState.pendingEnrollment = false;
+  viewState = statusState.enabled ? "enabled" : "disabled";
+  renderPanels();
+});
+
+copySecretBtn?.addEventListener("click", () => {
+  copyText(secretTextEl?.textContent?.trim() || "", copySecretBtn, "Copy");
+});
+
+verifyForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setAlert("");
+
+  const code = String(verifyCodeInput?.value ?? "")
+    .trim()
+    .replace(/[\s-]/g, "");
+  if (!code) {
+    setAlert("Enter the 6-digit code from your authenticator app.");
+    return;
+  }
+
+  if (verifyBtn) verifyBtn.disabled = true;
+  try {
+    const res = await fetch("/api/auth/2fa/verify-setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ code }),
+    });
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setAlert(
+        data.error || "Verification failed. Check your code and try again.",
+      );
+      return;
+    }
+
+    statusState.enabled = true;
+    statusState.pendingEnrollment = false;
+    statusState.remainingRecoveryCodes = Array.isArray(data.recoveryCodes)
+      ? data.recoveryCodes.length
+      : 0;
+
+    renderRecoveryCodes(data.recoveryCodes || []);
+    viewState = "recovery";
+    renderPanels();
+  } finally {
+    if (verifyBtn) verifyBtn.disabled = false;
+  }
+});
+
+copyCodesBtn?.addEventListener("click", () => {
+  copyText(pendingRecoveryCodes.join("\n"), copyCodesBtn, "Copy Codes");
+});
+
+downloadCodesBtn?.addEventListener("click", () => {
+  if (!pendingRecoveryCodes.length) return;
+  const content = [
+    "LogiForum Two-Factor Recovery Codes",
+    "Each code can be used once.",
+    "",
+    ...pendingRecoveryCodes,
+    "",
+  ].join("\n");
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "logiforum-recovery-codes.txt";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+});
+
+savedCheckbox?.addEventListener("change", () => {
+  if (finishSetupBtn) {
+    finishSetupBtn.disabled = !savedCheckbox.checked;
+  }
+});
+
+finishSetupBtn?.addEventListener("click", () => {
+  pendingRecoveryCodes = [];
+  if (recoveryListEl) recoveryListEl.replaceChildren();
+  if (savedCheckbox) savedCheckbox.checked = false;
+  viewState = "enabled";
+  renderPanels();
+});
+
+regenCodesBtn?.addEventListener("click", async () => {
+  setAlert("");
+  regenCodesBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/auth/2fa/recovery-codes/regenerate", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setAlert(data.error || "Could not regenerate recovery codes.");
+      return;
+    }
+
+    statusState.remainingRecoveryCodes = Array.isArray(data.recoveryCodes)
+      ? data.recoveryCodes.length
+      : 0;
+    renderRecoveryCodes(data.recoveryCodes || []);
+    viewState = "recovery";
+    renderPanels();
+  } finally {
+    regenCodesBtn.disabled = false;
+  }
+});
+
+toggleDisableBtn?.addEventListener("click", () => {
+  setAlert("");
+  if (!disableForm) return;
+  disableForm.hidden = !disableForm.hidden;
+  if (!disableForm.hidden) {
+    disableForm.reset();
+    disablePasswordInput?.focus();
+  }
+});
+
+cancelDisableBtn?.addEventListener("click", () => {
+  setAlert("");
+  disableForm?.reset();
+  if (disableForm) disableForm.hidden = true;
+});
+
+disableForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setAlert("");
+
+  const password = String(disablePasswordInput?.value ?? "");
+  const code = String(disableCodeInput?.value ?? "").trim();
+  if (!password || !code) {
+    setAlert(
+      "Enter your current password and an authenticator or recovery code.",
+    );
+    return;
+  }
+
+  if (disableSubmitBtn) disableSubmitBtn.disabled = true;
+  try {
+    const res = await fetch("/api/auth/2fa/disable", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ password, code }),
+    });
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setAlert(data.error || "Could not disable 2FA.");
+      return;
+    }
+
+    disableForm.reset();
+    disableForm.hidden = true;
+    pendingRecoveryCodes = [];
+    statusState = {
+      enabled: false,
+      pendingEnrollment: false,
+      remainingRecoveryCodes: 0,
+    };
+    viewState = "disabled";
+    renderPanels();
+  } finally {
+    if (disableSubmitBtn) disableSubmitBtn.disabled = false;
+  }
+});
+
+loadProfile();
+fetchStatus();
