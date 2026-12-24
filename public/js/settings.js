@@ -12,6 +12,8 @@ const profileForm = document.getElementById("profile-form");
 const usernameInput = document.getElementById("username-input");
 const emailInput = document.getElementById("email-input");
 const saveProfileBtn = document.getElementById("save-profile-btn");
+const passwordForm = document.getElementById("password-form");
+const changePasswordBtn = document.getElementById("change-password-btn");
 
 // Logout
 const logoutBtn = document.getElementById("logout-btn");
@@ -223,6 +225,38 @@ profileForm?.addEventListener("submit", async (e) => {
     setBanner("Network error while saving profile.", "error");
   } finally {
     if (saveProfileBtn) saveProfileBtn.disabled = false;
+  }
+});
+
+passwordForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setBanner("");
+  if (changePasswordBtn) changePasswordBtn.disabled = true;
+
+  try {
+    const formData = new FormData(passwordForm);
+    const res = await fetch("/api/profile/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        currentPassword: formData.get("currentPassword"),
+        newPassword: formData.get("newPassword"),
+        confirmPassword: formData.get("confirmPassword"),
+      }),
+    });
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      setBanner(data.error || "Failed to change password.", "error");
+      return;
+    }
+
+    passwordForm.reset();
+    setBanner("Password changed. Other active sessions were signed out.", "success");
+  } catch {
+    setBanner("Network error while changing password.", "error");
+  } finally {
+    if (changePasswordBtn) changePasswordBtn.disabled = false;
   }
 });
 

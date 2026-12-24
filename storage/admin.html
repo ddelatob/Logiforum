@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel • logiforum</title>
+    <link rel="stylesheet" href="/css/admin.css" />
+  </head>
+  <body>
+    <main class="admin-shell">
+      <header class="admin-header">
+        <div>
+          <a class="brand" href="/">logiforum</a>
+          <h1>Administration</h1>
+          <p class="muted">
+            Manage access, moderate content, and control site changes.
+          </p>
+        </div>
+        <nav class="header-actions" aria-label="Admin navigation">
+          <a class="button secondary" href="/forum.html">Forum</a>
+          <a class="button secondary" href="/settings">Settings</a>
+        </nav>
+      </header>
+
+      <p id="admin-status" class="status" role="status" aria-live="polite">
+        Loading administration data…
+      </p>
+
+      <section class="panel" aria-labelledby="locks-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="locks-title">Site-wide change controls</h2>
+            <p class="muted">
+              Admins can still make changes while a lock is active.
+            </p>
+          </div>
+        </div>
+        <div id="site-locks" class="lock-grid"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="users-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="users-title">Users</h2>
+            <p class="muted">
+              Permissions apply immediately. Deleting an account also removes
+              its content and dependent replies.
+            </p>
+          </div>
+          <span id="user-count" class="count-badge"></span>
+        </div>
+        <div id="users-list" class="entity-list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="blocks-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="blocks-title">Signup blocks</h2>
+            <p class="muted">
+              Block new registrations by email address or username.
+            </p>
+          </div>
+        </div>
+        <form id="signup-block-form" class="block-form">
+          <label>
+            <span>Identifier type</span>
+            <select name="identifierType" required>
+              <option value="email">Email</option>
+              <option value="username">Username</option>
+            </select>
+          </label>
+          <label>
+            <span>Email or username</span>
+            <input name="identifier" maxlength="255" required />
+          </label>
+          <label>
+            <span>Reason (optional)</span>
+            <input name="reason" maxlength="500" />
+          </label>
+          <button class="button primary" type="submit">Add block</button>
+        </form>
+        <div id="signup-blocks-list" class="entity-list compact-list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="content-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="content-title">Content moderation</h2>
+            <p class="muted">
+              Lock a record to prevent non-admin changes. Deletions cascade
+              through dependent content.
+            </p>
+          </div>
+        </div>
+        <details open>
+          <summary>Superthreads <span id="superthread-count"></span></summary>
+          <div id="superthreads-list" class="entity-list"></div>
+        </details>
+        <details>
+          <summary>Subthreads <span id="subthread-count"></span></summary>
+          <div id="subthreads-list" class="entity-list"></div>
+        </details>
+        <details>
+          <summary>Comments and replies <span id="comment-count"></span></summary>
+          <div id="comments-list" class="entity-list"></div>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="audit-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="audit-title">Recent admin activity</h2>
+            <p class="muted">Latest 100 successful moderation actions.</p>
+          </div>
+        </div>
+        <ol id="audit-list" class="audit-list"></ol>
+      </section>
+    </main>
+    <script type="module" src="/js/admin.js"></script>
+  </body>
+</html>

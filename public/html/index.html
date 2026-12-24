@@ -65,6 +65,14 @@
                 <a href="/settings" class="dropdown-item" role="menuitem"
                   >Settings</a
                 >
+                <a
+                  href="/admin"
+                  id="admin-panel-link"
+                  class="dropdown-item"
+                  role="menuitem"
+                  hidden
+                  >Admin Panel</a
+                >
                 <button
                   type="button"
                   id="logout-btn"
@@ -242,6 +250,8 @@
                 name="password"
                 autocomplete="current-password"
                 required
+                minlength="12"
+                maxlength="128"
                 placeholder="••••••••"
               />
             </label>

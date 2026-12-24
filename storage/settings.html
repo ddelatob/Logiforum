@@ -14,6 +14,13 @@
           <span class="badge">Profile Settings</span>
         </div>
         <nav class="top-actions">
+          <a
+            href="/admin"
+            id="admin-panel-link"
+            class="btn secondary"
+            hidden
+            >Admin Panel</a
+          >
           <a href="/" class="btn secondary">Back to Home</a>
           <button type="button" id="logout-btn" class="btn ghost">
             Log out
@@ -110,6 +117,61 @@
             <a href="/" class="btn-cancel">Cancel</a>
             <button type="submit" id="save-profile-btn" class="btn primary">
               Save Changes
+            </button>
+          </div>
+        </form>
+
+        <hr class="divider" />
+
+        <form id="password-form" class="settings-section" novalidate>
+          <h2 class="section-title">Change Password</h2>
+          <div class="field-group">
+            <label for="current-password-input" class="field-label"
+              >Current Password</label
+            >
+            <input
+              id="current-password-input"
+              name="currentPassword"
+              type="password"
+              class="text-input"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <div class="field-group">
+            <label for="new-password-input" class="field-label"
+              >New Password</label
+            >
+            <input
+              id="new-password-input"
+              name="newPassword"
+              type="password"
+              class="text-input"
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              required
+            />
+            <p class="field-hint">Use 12–128 characters.</p>
+          </div>
+          <div class="field-group">
+            <label for="confirm-password-input" class="field-label"
+              >Confirm New Password</label
+            >
+            <input
+              id="confirm-password-input"
+              name="confirmPassword"
+              type="password"
+              class="text-input"
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              required
+            />
+          </div>
+          <div class="settings-form-actions">
+            <button type="submit" id="change-password-btn" class="btn primary">
+              Change Password
             </button>
           </div>
         </form>

@@ -12,6 +12,7 @@ npm-debug.log*
 pids/
 *.pid
 *.seed
+local-dev-credentials.txt*
 
 # OS & editor files
 .DS_Store

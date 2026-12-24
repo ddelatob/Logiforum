@@ -40,6 +40,22 @@ CREATE TABLE IF NOT EXISTS comments (
 ALTER TABLE comments
 ADD COLUMN IF NOT EXISTS parent_comment_id BIGINT REFERENCES comments (id) ON DELETE CASCADE;
 
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+ADD COLUMN IF NOT EXISTS can_create_superthreads BOOLEAN NOT NULL DEFAULT TRUE,
+ADD COLUMN IF NOT EXISTS can_create_subthreads BOOLEAN NOT NULL DEFAULT TRUE,
+ADD COLUMN IF NOT EXISTS can_comment BOOLEAN NOT NULL DEFAULT TRUE,
+ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE superthreads
+ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE subthreads
+ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE comments
+ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS idx_comments_subthread_id_created_at ON comments (subthread_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_comment_id ON comments (parent_comment_id);
 
@@ -70,3 +86,43 @@ CREATE TABLE IF NOT EXISTS user_recovery_codes (
   code_hash TEXT NOT NULL,
   used_at TIMESTAMPTZ
 );
+
+CREATE TABLE IF NOT EXISTS signup_blocks (
+  id BIGSERIAL PRIMARY KEY,
+  identifier_type TEXT NOT NULL CHECK (identifier_type IN ('email', 'username')),
+  normalized_identifier TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (identifier_type, normalized_identifier)
+);
+
+CREATE TABLE IF NOT EXISTS site_locks (
+  lock_key TEXT PRIMARY KEY,
+  is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO site_locks (lock_key)
+VALUES
+  ('all_changes'),
+  ('signups'),
+  ('profile_changes'),
+  ('superthread_creation'),
+  ('subthread_creation'),
+  ('comment_creation')
+ON CONFLICT (lock_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  actor_user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created_at
+  ON admin_audit_log (created_at DESC);

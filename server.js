@@ -64,9 +64,13 @@ app.get("/forum.html", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "html", "forum.html"));
 });
 
-app.use(express.static(path.join(__dirname, "public")));
-
 app.use(cookieParser());
+
+app.get("/admin", requireAuth, requireAdmin, (_req, res) => {
+  res.sendFile(path.join(__dirname, "storage", "admin.html"));
+});
+
+app.use(express.static(path.join(__dirname, "public")));
 
 function escapeLikePattern(value) {
   return value.replace(/[\\%_]/g, "\\$&");
@@ -151,33 +155,40 @@ app.get("/api/subthreads", async (req, res, next) => {
   }
 });
 
-app.post("/api/subthreads", requireAuth, async (req, res, next) => {
-  try {
-    const { superThreadId, title, topic, body } = req.body ?? {};
+app.post(
+  "/api/subthreads",
+  requireAuth,
+  requireCapability("can_create_subthreads", "subthread_creation"),
+  async (req, res, next) => {
+    try {
+      const { superThreadId, title, topic, body } = req.body ?? {};
 
-    const parsedSuperThreadId = Number(superThreadId);
-    const cleanTitle = typeof title === "string" ? title.trim() : "";
-    const cleanTopic =
-      typeof topic === "string" && topic.trim() ? topic.trim() : null;
-    const cleanBody =
-      typeof body === "string" && body.trim() ? body.trim() : null;
+      const parsedSuperThreadId = Number(superThreadId);
+      const cleanTitle = typeof title === "string" ? title.trim() : "";
+      const cleanTopic =
+        typeof topic === "string" && topic.trim() ? topic.trim() : null;
+      const cleanBody =
+        typeof body === "string" && body.trim() ? body.trim() : null;
 
-    if (!Number.isInteger(parsedSuperThreadId) || parsedSuperThreadId <= 0) {
-      return res
-        .status(400)
-        .json({ error: "A valid superThreadId is required." });
-    }
-    if (!cleanTitle) {
-      return res.status(400).json({ error: "Title is required." });
-    }
+      if (!Number.isInteger(parsedSuperThreadId) || parsedSuperThreadId <= 0) {
+        return res
+          .status(400)
+          .json({ error: "A valid superThreadId is required." });
+      }
+      if (!cleanTitle) {
+        return res.status(400).json({ error: "Title is required." });
+      }
 
-    const superThread = await findSuperThreadById(parsedSuperThreadId);
-    if (!superThread) {
-      return res.status(404).json({ error: "Superthread not found." });
-    }
+      const superThread = await findSuperThreadById(parsedSuperThreadId);
+      if (!superThread) {
+        return res.status(404).json({ error: "Superthread not found." });
+      }
+      if (superThread.is_locked && !req.user.is_admin) {
+        return res.status(423).json({ error: "This superthread is locked." });
+      }
 
-    const insertResult = await pool.query(
-      `
+      const insertResult = await pool.query(
+        `
         INSERT INTO subthreads (super_thread_id, user_id, title, body, author, topic)
         VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING
@@ -188,53 +199,59 @@ app.post("/api/subthreads", requireAuth, async (req, res, next) => {
           body,
           author,
           topic
-      `,
-      [
-        parsedSuperThreadId,
-        req.user.id,
-        cleanTitle,
-        cleanBody,
-        req.user.username,
-        cleanTopic,
-      ],
-    );
+        `,
+        [
+          parsedSuperThreadId,
+          req.user.id,
+          cleanTitle,
+          cleanBody,
+          req.user.username,
+          cleanTopic,
+        ],
+      );
 
-    return res.status(201).json({ subThread: insertResult.rows[0] });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-app.post("/api/superthreads", requireAuth, async (req, res) => {
-  try {
-    const cleanTitle =
-      typeof req.body?.title === "string" ? req.body.title.trim() : "";
-    if (!cleanTitle) {
-      return res.status(400).json({ error: "Title is required." });
+      return res.status(201).json({ subThread: insertResult.rows[0] });
+    } catch (err) {
+      return next(err);
     }
-    const insertResult = await pool.query(
-      `
+  },
+);
+
+app.post(
+  "/api/superthreads",
+  requireAuth,
+  requireCapability("can_create_superthreads", "superthread_creation"),
+  async (req, res) => {
+    try {
+      const cleanTitle =
+        typeof req.body?.title === "string" ? req.body.title.trim() : "";
+      if (!cleanTitle) {
+        return res.status(400).json({ error: "Title is required." });
+      }
+      const insertResult = await pool.query(
+        `
       INSERT INTO superthreads (title, user_id)
       VALUES ($1, $2)
       RETURNING id, title, user_id
       `,
-      [cleanTitle, req.user.id],
-    );
+        [cleanTitle, req.user.id],
+      );
 
-    const created = insertResult.rows[0];
-    return res.status(201).json({
-      superThread: {
-        id: created.id,
-        title: created.title,
-        numSubThreads: 0,
-        isOwner: true,
-      },
-    });
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: "Failed to create superthread" });
-  }
-});
+      const created = insertResult.rows[0];
+      return res.status(201).json({
+        superThread: {
+          id: created.id,
+          title: created.title,
+          numSubThreads: 0,
+          isOwner: true,
+        },
+      });
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({ error: "Failed to create superthread" });
+    }
+  },
+);
 
 app.get("/api/superthreads", async (req, res, next) => {
   try {
@@ -271,25 +288,69 @@ app.get("/api/superthreads", async (req, res, next) => {
 app.post("/api/auth/signup", async (req, res) => {
   try {
     const { username, email, password } = req.body ?? {};
-    if (!username || !email || !password || password.length < 8) {
+    const normalizedUsername =
+      typeof username === "string" ? username.trim().toLowerCase() : "";
+    const normalizedEmail =
+      typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (
+      !/^[a-z0-9_.-]{3,32}$/.test(normalizedUsername) ||
+      !validator.isEmail(normalizedEmail) ||
+      typeof password !== "string" ||
+      password.length < 12 ||
+      password.length > 128
+    ) {
       return res.status(400).json({ error: "Invalid registration details" });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const normalizedUsername = String(username).trim();
-    const passwordHash = await argon2.hash(String(password));
+    const { rows: lockedRows } = await pool.query(
+      `SELECT lock_key
+       FROM site_locks
+       WHERE is_locked = TRUE
+         AND lock_key = ANY($1::text[])`,
+      [["all_changes", "signups"]],
+    );
+    if (lockedRows.length > 0) {
+      return res.status(423).json({ error: "New account registration is locked" });
+    }
+
+    const { rowCount: blocked } = await pool.query(
+      `SELECT 1
+       FROM signup_blocks
+       WHERE (identifier_type = 'email' AND normalized_identifier = $1)
+          OR (identifier_type = 'username' AND normalized_identifier = $2)
+       LIMIT 1`,
+      [normalizedEmail, normalizedUsername],
+    );
+    if (blocked > 0) {
+      return res.status(403).json({ error: "Registration cannot be completed" });
+    }
+
+    const { rowCount: existing } = await pool.query(
+      `SELECT 1
+       FROM users
+       WHERE LOWER(username) = $1 OR LOWER(email) = $2
+       LIMIT 1`,
+      [normalizedUsername, normalizedEmail],
+    );
+    if (existing > 0) {
+      return res.status(409).json({ error: "Username or email already in use" });
+    }
+
+    const passwordHash = await argon2.hash(password, {
+      type: argon2.argon2id,
+    });
 
     const { rows } = await pool.query(
       `INSERT INTO users (username, email, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, username, email, created_at`,
+       RETURNING id, username, email, is_admin, created_at`,
       [normalizedUsername, normalizedEmail, passwordHash],
     );
 
     const user = rows[0];
     await createSessionAndSetCookie(res, user.id);
 
-    return res.status(201).json({ user });
+    return res.status(201).json({ user: formatUser(user) });
   } catch (err) {
     if (err.code === "23505") {
       return res
@@ -312,7 +373,7 @@ app.post("/api/auth/login", async (req, res) => {
 
     const normalized = String(username).trim().toLowerCase();
     const { rows } = await pool.query(
-      `SELECT id, username, email, password_hash, totp_enabled
+      `SELECT id, username, email, password_hash, totp_enabled, is_admin
        FROM users
        WHERE LOWER(username) = $1 OR email = $1
        LIMIT 1`,
@@ -347,7 +408,7 @@ app.post("/api/auth/login", async (req, res) => {
 
     await createSessionAndSetCookie(res, user.id);
     return res.status(200).json({
-      user: { id: user.id, username: user.username, email: user.email },
+      user: formatUser(user),
     });
   } catch (err) {
     console.error("Login error:", err);
@@ -448,7 +509,8 @@ app.post("/api/auth/2fa/login", async (req, res, next) => {
 
     await client.query("BEGIN");
     const { rows: challenges } = await client.query(
-      `SELECT c.id, c.user_id, u.username, u.email, u.totp_secret_enc, u.totp_enabled, u.totp_last_step
+    `SELECT c.id, c.user_id, u.username, u.email, u.totp_secret_enc,
+            u.totp_enabled, u.totp_last_step, u.is_admin
        FROM auth_2fa_challenges c
        JOIN users u ON u.id = c.user_id
        WHERE c.token_hash = $1
@@ -516,11 +578,12 @@ app.post("/api/auth/2fa/login", async (req, res, next) => {
 
     await createSessionAndSetCookie(res, challenge.user_id);
     return res.status(200).json({
-      user: {
+      user: formatUser({
         id: challenge.user_id,
         username: challenge.username,
         email: challenge.email,
-      },
+        is_admin: challenge.is_admin,
+      }),
     });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -561,7 +624,7 @@ app.get("/api/auth/me", async (req, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT u.id, u.username, u.email, u.avatar_filename
+      `SELECT u.id, u.username, u.email, u.avatar_filename, u.is_admin
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.sid = $1 AND s.expires_at > NOW()
@@ -659,7 +722,9 @@ async function requireAuth(req, res, next) {
     }
 
     const { rows } = await pool.query(
-      `SELECT u.id, u.username, u.email, u.avatar_filename
+      `SELECT u.id, u.username, u.email, u.avatar_filename, u.is_admin,
+              u.can_create_superthreads, u.can_create_subthreads,
+              u.can_comment, u.is_suspended
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.sid = $1 AND s.expires_at > NOW()
@@ -684,7 +749,81 @@ function formatUser(row) {
     username: row.username,
     email: row.email,
     avatarFilename: row.avatar_filename ?? null,
+    isAdmin: Boolean(row.is_admin),
   };
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user?.is_admin) {
+    return res.status(403).json({ error: "Administrator access required" });
+  }
+  return next();
+}
+
+async function writeAdminAudit(client, req, action, entityType, entityId, details = {}) {
+  await client.query(
+    `INSERT INTO admin_audit_log
+       (actor_user_id, action, entity_type, entity_id, details)
+     VALUES ($1, $2, $3, $4, $5::jsonb)`,
+    [
+      req.user.id,
+      action,
+      entityType,
+      entityId === null ? null : String(entityId),
+      JSON.stringify(details),
+    ],
+  );
+}
+
+function requireCapability(permission, lockKey) {
+  return async (req, res, next) => {
+    try {
+      if (req.user?.is_admin) return next();
+      if (req.user?.is_suspended) {
+        return res.status(403).json({ error: "This account is suspended" });
+      }
+      if (!req.user?.[permission]) {
+        return res.status(403).json({ error: "This action is not permitted" });
+      }
+
+      return await checkSiteMutationLocks(req, res, next, lockKey);
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
+async function checkSiteMutationLocks(req, res, next, lockKey) {
+  if (req.user?.is_admin) return next();
+  const { rows } = await pool.query(
+    `SELECT lock_key
+     FROM site_locks
+     WHERE is_locked = TRUE
+       AND lock_key = ANY($1::text[])`,
+    [["all_changes", lockKey]],
+  );
+  if (rows.length > 0) {
+    return res.status(423).json({ error: "This action is currently locked" });
+  }
+  return next();
+}
+
+function requireSiteMutation(lockKey) {
+  return async (req, res, next) => {
+    try {
+      if (req.user?.is_admin) return next();
+      if (req.user?.is_suspended) {
+        return res.status(403).json({ error: "This account is suspended" });
+      }
+      return await checkSiteMutationLocks(req, res, next, lockKey);
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
+function requireProfileChanges(req, res, next) {
+  return requireSiteMutation("profile_changes")(req, res, next);
 }
 
 // Multer disk storage for avatars
@@ -749,7 +888,11 @@ app.get("/api/profile", requireAuth, (req, res) => {
 });
 
 // Update username and/or email
-app.patch("/api/profile", requireAuth, async (req, res, next) => {
+app.patch(
+  "/api/profile",
+  requireAuth,
+  requireProfileChanges,
+  async (req, res, next) => {
   try {
     const rawUsername =
       typeof req.body?.username === "string" ? req.body.username.trim() : null;
@@ -758,13 +901,14 @@ app.patch("/api/profile", requireAuth, async (req, res, next) => {
         ? req.body.email.trim().toLowerCase()
         : null;
 
-    const nextUsername = rawUsername !== null ? rawUsername : req.user.username;
+    const nextUsername =
+      rawUsername !== null ? rawUsername.toLowerCase() : req.user.username;
     const nextEmail = rawEmail !== null ? rawEmail : req.user.email;
 
-    if (nextUsername.length < 3 || nextUsername.length > 32) {
+    if (!/^[a-z0-9_.-]{3,32}$/.test(nextUsername)) {
       return res
         .status(400)
-        .json({ error: "Username must be between 3 and 32 characters" });
+        .json({ error: "Username must be 3–32 letters, numbers, dots, underscores, or hyphens" });
     }
 
     if (!validator.isEmail(nextEmail, { require_tld: true })) {
@@ -775,7 +919,7 @@ app.patch("/api/profile", requireAuth, async (req, res, next) => {
       `UPDATE users
        SET username = $1, email = $2
        WHERE id = $3
-       RETURNING id, username, email, avatar_filename`,
+       RETURNING id, username, email, avatar_filename, is_admin`,
       [nextUsername, nextEmail, req.user.id],
     );
 
@@ -792,12 +936,14 @@ app.patch("/api/profile", requireAuth, async (req, res, next) => {
     }
     return next(err);
   }
-});
+  },
+);
 
 // Upload new avatar image
 app.post(
   "/api/profile/avatar",
   requireAuth,
+  requireProfileChanges,
   handleAvatarUpload,
   async (req, res, next) => {
     try {
@@ -812,7 +958,7 @@ app.post(
         `UPDATE users
          SET avatar_filename = $1
          WHERE id = $2
-         RETURNING id, username, email, avatar_filename`,
+         RETURNING id, username, email, avatar_filename, is_admin`,
         [newFilename, req.user.id],
       );
 
@@ -844,6 +990,485 @@ app.post(
     }
   },
 );
+
+app.post("/api/profile/password", requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body ?? {};
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string" ||
+      typeof confirmPassword !== "string" ||
+      newPassword.length < 12 ||
+      newPassword.length > 128
+    ) {
+      return res.status(400).json({
+        error: "Enter your current password and a new password of 12–128 characters.",
+      });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: "New passwords do not match." });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        error: "Choose a new password different from your current password.",
+      });
+    }
+
+    const { rows } = await pool.query(
+      "SELECT password_hash FROM users WHERE id = $1",
+      [req.user.id],
+    );
+    if (!rows[0] || !(await argon2.verify(rows[0].password_hash, currentPassword))) {
+      return res.status(401).json({ error: "Current password is incorrect." });
+    }
+
+    const passwordHash = await argon2.hash(newPassword, {
+      type: argon2.argon2id,
+    });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+        passwordHash,
+        req.user.id,
+      ]);
+      await client.query(
+        "DELETE FROM sessions WHERE user_id = $1 AND sid <> $2",
+        [req.user.id, req.cookies.sid],
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get("/api/admin/state", requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const [users, superthreads, subthreads, comments, locks, signupBlocks, audit] =
+      await Promise.all([
+        pool.query(
+          `SELECT id, username, email, is_admin, can_create_superthreads,
+                  can_create_subthreads, can_comment, is_suspended, created_at
+           FROM users
+           ORDER BY created_at DESC, id DESC`,
+        ),
+        pool.query(
+          `SELECT st.id, st.title, st.user_id, u.username AS author,
+                  st.is_locked, st.created_at
+           FROM superthreads st
+           LEFT JOIN users u ON u.id = st.user_id
+           ORDER BY st.created_at DESC, st.id DESC`,
+        ),
+        pool.query(
+          `SELECT sub.id, sub.super_thread_id, sub.title, sub.user_id,
+                  u.username AS author, sub.is_locked, sub.created_at
+           FROM subthreads sub
+           LEFT JOIN users u ON u.id = sub.user_id
+           ORDER BY sub.created_at DESC, sub.id DESC`,
+        ),
+        pool.query(
+          `SELECT c.id, c.subthread_id, c.parent_comment_id,
+                  LEFT(c.body, 2000) AS body,
+                  LENGTH(c.body) > 2000 AS "bodyTruncated",
+                  c.user_id,
+                  u.username AS author, c.is_locked, c.created_at
+           FROM comments c
+           LEFT JOIN users u ON u.id = c.user_id
+           ORDER BY c.created_at DESC, c.id DESC
+           LIMIT 500`,
+        ),
+        pool.query(
+          "SELECT lock_key, is_locked, updated_at FROM site_locks ORDER BY lock_key",
+        ),
+        pool.query(
+          `SELECT id, identifier_type, normalized_identifier, reason, created_at
+           FROM signup_blocks
+           ORDER BY created_at DESC, id DESC`,
+        ),
+        pool.query(
+          `SELECT log.id, log.action, log.entity_type, log.entity_id,
+                  log.details, log.created_at, u.username AS actor
+           FROM admin_audit_log log
+           LEFT JOIN users u ON u.id = log.actor_user_id
+           ORDER BY log.created_at DESC, log.id DESC
+           LIMIT 100`,
+        ),
+      ]);
+
+    return res.json({
+      users: users.rows,
+      superthreads: superthreads.rows,
+      subthreads: subthreads.rows,
+      comments: comments.rows,
+      locks: locks.rows,
+      signupBlocks: signupBlocks.rows,
+      audit: audit.rows,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.patch(
+  "/api/admin/users/:id/permissions",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const userId = Number(req.params.id);
+    const {
+      canCreateSuperthreads,
+      canCreateSubthreads,
+      canComment,
+      isSuspended,
+    } = req.body ?? {};
+    const values = [
+      canCreateSuperthreads,
+      canCreateSubthreads,
+      canComment,
+      isSuspended,
+    ];
+    if (
+      !Number.isSafeInteger(userId) ||
+      userId <= 0 ||
+      values.some((value) => typeof value !== "boolean")
+    ) {
+      return res.status(400).json({ error: "Invalid user permissions." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        "SELECT id, username, is_admin FROM users WHERE id = $1 FOR UPDATE",
+        [userId],
+      );
+      if (!rows[0]) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "User not found." });
+      }
+      if (rows[0].is_admin) {
+        await client.query("ROLLBACK");
+        return res
+          .status(403)
+          .json({ error: "Administrator permissions cannot be changed here." });
+      }
+
+      await client.query(
+        `UPDATE users
+         SET can_create_superthreads = $1,
+             can_create_subthreads = $2,
+             can_comment = $3,
+             is_suspended = $4
+         WHERE id = $5`,
+        [...values, userId],
+      );
+      await writeAdminAudit(
+        client,
+        req,
+        "update_permissions",
+        "user",
+        userId,
+        { username: rows[0].username, permissions: values },
+      );
+      await client.query("COMMIT");
+      return res.json({ ok: true });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+app.delete(
+  "/api/admin/users/:id",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const userId = Number(req.params.id);
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user ID." });
+    }
+    if (userId === Number(req.user.id)) {
+      return res.status(400).json({ error: "You cannot delete your own account." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        "SELECT id, username, avatar_filename, is_admin FROM users WHERE id = $1 FOR UPDATE",
+        [userId],
+      );
+      const user = rows[0];
+      if (!user) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "User not found." });
+      }
+      if (user.is_admin) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "Administrator accounts are protected." });
+      }
+
+      await client.query("DELETE FROM superthreads WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM subthreads WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM comments WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM users WHERE id = $1", [userId]);
+      await writeAdminAudit(client, req, "delete", "user", userId, {
+        username: user.username,
+      });
+      await client.query("COMMIT");
+
+      if (
+        user.avatar_filename &&
+        AVATAR_FILENAME_REGEX.test(user.avatar_filename)
+      ) {
+        fs.promises
+          .unlink(path.join(AVATARS_DIR, user.avatar_filename))
+          .catch((unlinkErr) => {
+            if (unlinkErr.code !== "ENOENT") {
+              console.error("Failed to remove deleted user's avatar:", unlinkErr);
+            }
+          });
+      }
+      return res.json({ deletedId: userId });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+const ADMIN_RESOURCE_TABLES = new Set(["superthreads", "subthreads", "comments"]);
+const ADMIN_LOCK_KEYS = new Set([
+  "all_changes",
+  "signups",
+  "profile_changes",
+  "superthread_creation",
+  "subthread_creation",
+  "comment_creation",
+]);
+
+app.patch(
+  "/api/admin/locks/:key",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const lockKey = req.params.key;
+    const isLocked = req.body?.isLocked;
+    if (!ADMIN_LOCK_KEYS.has(lockKey) || typeof isLocked !== "boolean") {
+      return res.status(400).json({ error: "Invalid site lock." });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO site_locks (lock_key, is_locked, updated_by, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (lock_key)
+         DO UPDATE SET is_locked = EXCLUDED.is_locked,
+                       updated_by = EXCLUDED.updated_by,
+                       updated_at = NOW()`,
+        [lockKey, isLocked, req.user.id],
+      );
+      await writeAdminAudit(client, req, "set_lock", "site", lockKey, {
+        isLocked,
+      });
+      await client.query("COMMIT");
+      return res.json({ lockKey, isLocked });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+app.patch(
+  "/api/admin/resources/:type/:id/lock",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const { type } = req.params;
+    const id = Number(req.params.id);
+    const isLocked = req.body?.isLocked;
+    if (
+      !ADMIN_RESOURCE_TABLES.has(type) ||
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      typeof isLocked !== "boolean"
+    ) {
+      return res.status(400).json({ error: "Invalid resource lock." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rowCount } = await client.query(
+        `UPDATE ${type} SET is_locked = $1 WHERE id = $2`,
+        [isLocked, id],
+      );
+      if (rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Resource not found." });
+      }
+      await writeAdminAudit(client, req, "set_lock", type, id, { isLocked });
+      await client.query("COMMIT");
+      return res.json({ id, type, isLocked });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+app.delete(
+  "/api/admin/resources/:type/:id",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const { type } = req.params;
+    const id = Number(req.params.id);
+    if (
+      !ADMIN_RESOURCE_TABLES.has(type) ||
+      !Number.isSafeInteger(id) ||
+      id <= 0
+    ) {
+      return res.status(400).json({ error: "Invalid resource." });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        `SELECT id FROM ${type} WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!rows[0]) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Resource not found." });
+      }
+      await client.query(`DELETE FROM ${type} WHERE id = $1`, [id]);
+      await writeAdminAudit(client, req, "delete", type, id);
+      await client.query("COMMIT");
+      return res.json({ deletedId: id, type });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+app.post(
+  "/api/admin/signup-blocks",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const { identifierType, identifier, reason = "" } = req.body ?? {};
+    const normalizedIdentifier =
+      typeof identifier === "string" ? identifier.trim().toLowerCase() : "";
+    const cleanReason = typeof reason === "string" ? reason.trim() : null;
+    const validIdentifier =
+      (identifierType === "email" &&
+        validator.isEmail(normalizedIdentifier, { require_tld: true })) ||
+      (identifierType === "username" &&
+        /^[a-z0-9_.-]{3,32}$/.test(normalizedIdentifier));
+    if (
+      !validIdentifier ||
+      cleanReason === null ||
+      cleanReason.length > 500
+    ) {
+      return res.status(400).json({ error: "Invalid signup block." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        `INSERT INTO signup_blocks
+           (identifier_type, normalized_identifier, reason, created_by)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, identifier_type, normalized_identifier, reason, created_at`,
+        [identifierType, normalizedIdentifier, cleanReason, req.user.id],
+      );
+      await writeAdminAudit(
+        client,
+        req,
+        "block_signup",
+        "signup_block",
+        rows[0].id,
+        { identifierType, identifier: normalizedIdentifier },
+      );
+      await client.query("COMMIT");
+      return res.status(201).json({ signupBlock: rows[0] });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      if (err.code === "23505") {
+        return res.status(409).json({ error: "That signup identifier is already blocked." });
+      }
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
+app.delete(
+  "/api/admin/signup-blocks/:id",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid signup block ID." });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        `DELETE FROM signup_blocks
+         WHERE id = $1
+         RETURNING id, identifier_type, normalized_identifier`,
+        [id],
+      );
+      if (!rows[0]) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Signup block not found." });
+      }
+      await writeAdminAudit(
+        client,
+        req,
+        "unblock_signup",
+        "signup_block",
+        id,
+        rows[0],
+      );
+      await client.query("COMMIT");
+      return res.json({ deletedId: id });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
+
 app.get("/api/subthreads/:id", async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -950,6 +1575,7 @@ async function getOptionalSessionUser(req) {
 app.post(
   "/api/subthreads/:id/comments",
   requireAuth,
+  requireCapability("can_comment", "comment_creation"),
   async (req, res, next) => {
     try {
       const subthreadId = Number(req.params.id);
@@ -971,23 +1597,36 @@ app.post(
           return res.status(400).json({ error: "Invalid parent comment ID" });
         }
 
-        const { rowCount: parentExists } = await pool.query(
-          "SELECT 1 FROM comments WHERE id = $1 AND subthread_id = $2",
+        const { rows: parentRows } = await pool.query(
+          "SELECT is_locked FROM comments WHERE id = $1 AND subthread_id = $2",
           [parentCommentId, subthreadId],
         );
-        if (parentExists === 0) {
+        if (!parentRows[0]) {
           return res
             .status(404)
             .json({ error: "Parent comment not found in this subthread" });
         }
+        if (parentRows[0].is_locked && !req.user.is_admin) {
+          return res.status(423).json({ error: "This comment is locked." });
+        }
       }
 
-      const { rowCount: threadExists } = await pool.query(
-        "SELECT 1 FROM subthreads WHERE id = $1",
+      const { rows: threadRows } = await pool.query(
+        `SELECT sub.is_locked AS subthread_locked,
+                st.is_locked AS superthread_locked
+         FROM subthreads sub
+         JOIN superthreads st ON st.id = sub.super_thread_id
+         WHERE sub.id = $1`,
         [subthreadId],
       );
-      if (threadExists === 0) {
+      if (!threadRows[0]) {
         return res.status(404).json({ error: "Subthread not found" });
+      }
+      if (
+        !req.user.is_admin &&
+        (threadRows[0].subthread_locked || threadRows[0].superthread_locked)
+      ) {
+        return res.status(423).json({ error: "This discussion is locked." });
       }
 
       const userId = req.user.id;
@@ -1022,6 +1661,7 @@ app.post(
 app.delete(
   "/api/subthreads/:id/comments/:commentId",
   requireAuth,
+  requireSiteMutation("all_changes"),
   async (req, res, next) => {
     try {
       const subthreadId = Number(req.params.id);
@@ -1042,8 +1682,11 @@ app.delete(
           c.id,
           c.subthread_id,
           c.user_id AS "commentOwnerId",
+          c.is_locked AS "commentLocked",
           s.user_id AS "threadOwnerId",
-          st.user_id AS "superThreadOwnerId"
+          s.is_locked AS "threadLocked",
+          st.user_id AS "superThreadOwnerId",
+          st.is_locked AS "superThreadLocked"
         FROM comments c
         JOIN subthreads s ON s.id = c.subthread_id
         JOIN superthreads st ON st.id = s.super_thread_id
@@ -1055,6 +1698,33 @@ app.delete(
       const target = rows[0];
       if (!target) {
         return res.status(404).json({ error: "Comment not found" });
+      }
+      if (
+        !req.user.is_admin &&
+        (target.commentLocked || target.threadLocked || target.superThreadLocked)
+      ) {
+        return res.status(423).json({ error: "This discussion content is locked." });
+      }
+      if (!req.user.is_admin) {
+        const { rows: lockedRows } = await pool.query(
+          `WITH RECURSIVE descendants AS (
+             SELECT id, is_locked
+             FROM comments
+             WHERE id = $1
+             UNION
+             SELECT child.id, child.is_locked
+             FROM comments child
+             JOIN descendants parent ON child.parent_comment_id = parent.id
+           )
+           SELECT COALESCE(BOOL_OR(is_locked), FALSE) AS has_locked_descendant
+           FROM descendants`,
+          [commentId],
+        );
+        if (lockedRows[0]?.has_locked_descendant) {
+          return res
+            .status(423)
+            .json({ error: "A reply in this comment branch is locked." });
+        }
       }
 
       const userId = Number(req.user.id);
@@ -1087,120 +1757,159 @@ app.delete(
   },
 );
 
-app.delete("/api/subthreads/:id", requireAuth, async (req, res, next) => {
-  const client = await pool.connect();
-  try {
+app.delete(
+  "/api/subthreads/:id",
+  requireAuth,
+  requireSiteMutation("all_changes"),
+  async (req, res, next) => {
     const subthreadId = Number(req.params.id);
     if (!Number.isInteger(subthreadId) || subthreadId <= 0) {
-      client.release();
       return res.status(400).json({ error: "Invalid subthread ID" });
     }
 
-    const { rows } = await client.query(
-      `SELECT
-         sub.id,
-         sub.user_id AS "ownerId",
-         st.user_id AS "superThreadOwnerId"
-       FROM subthreads sub
-       JOIN superthreads st ON st.id = sub.super_thread_id
-       WHERE sub.id = $1`,
-      [subthreadId],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        `SELECT
+           sub.id,
+           sub.user_id AS "ownerId",
+           sub.is_locked AS "threadLocked",
+           st.user_id AS "superThreadOwnerId",
+           st.is_locked AS "superThreadLocked",
+           EXISTS (
+             SELECT 1
+             FROM comments c
+             WHERE c.subthread_id = sub.id
+               AND c.is_locked = TRUE
+           ) AS "hasLockedComments"
+         FROM subthreads sub
+         JOIN superthreads st ON st.id = sub.super_thread_id
+         WHERE sub.id = $1
+         FOR UPDATE OF sub, st`,
+        [subthreadId],
+      );
 
-    const thread = rows[0];
-    if (!thread) {
+      const thread = rows[0];
+      if (!thread) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Subthread not found" });
+      }
+      if (
+        !req.user.is_admin &&
+        (thread.threadLocked ||
+          thread.superThreadLocked ||
+          thread.hasLockedComments)
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(423).json({ error: "This discussion is locked." });
+      }
+
+      const userId = Number(req.user.id);
+      const isThreadOwner =
+        thread.ownerId !== null && Number(thread.ownerId) === userId;
+      const isSuperThreadOwner =
+        thread.superThreadOwnerId !== null &&
+        Number(thread.superThreadOwnerId) === userId;
+
+      if (!isThreadOwner && !isSuperThreadOwner) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error:
+            "Only the subthread owner or superthread owner can delete this thread",
+        });
+      }
+
+      await client.query("DELETE FROM subthreads WHERE id = $1", [subthreadId]);
+      await client.query("COMMIT");
+
+      return res.status(200).json({ deletedId: subthreadId });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
       client.release();
-      return res.status(404).json({ error: "Subthread not found" });
     }
+  },
+);
 
-    const userId = Number(req.user.id);
-    const isThreadOwner =
-      thread.ownerId !== null && Number(thread.ownerId) === userId;
-    const isSuperThreadOwner =
-      thread.superThreadOwnerId !== null &&
-      Number(thread.superThreadOwnerId) === userId;
+app.delete(
+  "/api/superthreads/:id",
+  requireAuth,
+  requireSiteMutation("all_changes"),
+  async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      const superthreadId = Number(req.params.id);
+      if (!Number.isInteger(superthreadId) || superthreadId <= 0) {
+        return res.status(400).json({ error: "Invalid superthread ID" });
+      }
 
-    if (!isThreadOwner && !isSuperThreadOwner) {
-      client.release();
-      return res.status(403).json({
-        error:
-          "Only the subthread owner or superthread owner can delete this thread",
-      });
-    }
+      await client.query("BEGIN");
 
-    await client.query("BEGIN");
-    await client.query("DELETE FROM comments WHERE subthread_id = $1", [
-      subthreadId,
-    ]);
-    await client.query("DELETE FROM subthreads WHERE id = $1", [subthreadId]);
-    await client.query("COMMIT");
-
-    return res.status(200).json({ deletedId: subthreadId });
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    return next(err);
-  } finally {
-    client.release();
-  }
-});
-
-app.delete("/api/superthreads/:id", requireAuth, async (req, res, next) => {
-  const client = await pool.connect();
-  try {
-    const superthreadId = Number(req.params.id);
-    if (!Number.isInteger(superthreadId) || superthreadId <= 0) {
-      return res.status(400).json({ error: "Invalid superthread ID" });
-    }
-
-    await client.query("BEGIN");
-
-    const { rows } = await client.query(
-      `SELECT id, user_id AS "ownerId"
+      const { rows } = await client.query(
+        `SELECT id, user_id AS "ownerId", is_locked,
+              EXISTS (
+                SELECT 1
+                FROM subthreads sub
+                JOIN comments c ON c.subthread_id = sub.id
+                WHERE sub.super_thread_id = superthreads.id
+                  AND c.is_locked = TRUE
+              ) AS "hasLockedComments"
        FROM superthreads
        WHERE id = $1
        FOR UPDATE`,
-      [superthreadId],
-    );
+        [superthreadId],
+      );
 
-    const thread = rows[0];
-    if (!thread) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ error: "Superthread not found" });
-    }
+      const thread = rows[0];
+      if (!thread) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Superthread not found" });
+      }
+      if (
+        !req.user.is_admin &&
+        (thread.is_locked || thread.hasLockedComments)
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(423).json({ error: "This superthread is locked." });
+      }
 
-    if (
-      thread.ownerId === null ||
-      Number(thread.ownerId) !== Number(req.user.id)
-    ) {
-      await client.query("ROLLBACK");
-      return res
-        .status(403)
-        .json({ error: "Only the superthread owner can delete this" });
-    }
+      if (
+        !req.user.is_admin &&
+        (thread.ownerId === null ||
+          Number(thread.ownerId) !== Number(req.user.id))
+      ) {
+        await client.query("ROLLBACK");
+        return res
+          .status(403)
+          .json({ error: "Only the superthread owner can delete this" });
+      }
 
-    await client.query(
-      `DELETE FROM comments
+      await client.query(
+        `DELETE FROM comments
        WHERE subthread_id IN (
          SELECT id FROM subthreads WHERE super_thread_id = $1
        )`,
-      [superthreadId],
-    );
-    await client.query("DELETE FROM subthreads WHERE super_thread_id = $1", [
-      superthreadId,
-    ]);
-    await client.query("DELETE FROM superthreads WHERE id = $1", [
-      superthreadId,
-    ]);
+        [superthreadId],
+      );
+      await client.query("DELETE FROM subthreads WHERE super_thread_id = $1", [
+        superthreadId,
+      ]);
+      await client.query("DELETE FROM superthreads WHERE id = $1", [
+        superthreadId,
+      ]);
 
-    await client.query("COMMIT");
-    return res.status(200).json({ deletedId: superthreadId });
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    return next(err);
-  } finally {
-    client.release();
-  }
-});
+      await client.query("COMMIT");
+      return res.status(200).json({ deletedId: superthreadId });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      return next(err);
+    } finally {
+      client.release();
+    }
+  },
+);
 // 0. Check 2FA status & remaining recovery codes
 app.get("/api/auth/2fa/status", requireAuth, async (req, res, next) => {
   try {

@@ -114,6 +114,7 @@ function syncAuthModeUI() {
 
   if (passwordInput) {
     passwordInput.autocomplete = isLogin ? "current-password" : "new-password";
+    passwordInput.minLength = isLogin ? 0 : 12;
   }
 }
 
@@ -187,15 +188,18 @@ function renderAuthUI(user) {
   const guestControls = document.getElementById("guest-controls");
   const profileControls = document.getElementById("user-controls");
   const profileLabel = document.querySelector(".profile-username");
+  const adminLink = document.getElementById("admin-panel-link");
 
   if (user) {
     if (guestControls) guestControls.hidden = true;
     if (profileControls) profileControls.hidden = false;
     if (profileLabel) profileLabel.textContent = user.username;
+    if (adminLink) adminLink.hidden = !user.isAdmin;
   } else {
     if (guestControls) guestControls.hidden = false;
     if (profileControls) profileControls.hidden = true;
     if (profileLabel) profileLabel.textContent = "";
+    if (adminLink) adminLink.hidden = true;
   }
 }
 
@@ -345,8 +349,10 @@ function initProfileDropdown(user) {
   const usernameEl = menuWrapper.querySelector("[data-profile-username]");
   const avatarEl = menuWrapper.querySelector("[data-profile-avatar]");
   const initialEl = menuWrapper.querySelector("[data-profile-initial]");
+  const adminLink = menuWrapper.querySelector("#admin-panel-link");
 
   if (usernameEl) usernameEl.textContent = user.username;
+  if (adminLink) adminLink.hidden = !user.isAdmin;
 
   if (initialEl) {
     initialEl.textContent = user.username.charAt(0).toUpperCase();
